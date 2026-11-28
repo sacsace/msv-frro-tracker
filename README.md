@@ -1,36 +1,73 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MSV FRRO Tracker
 
-## Getting Started
+MSV 고객이 회사 공용 비밀번호로 FRRO 업무 진행 상황과 공개 서류를 확인하고, MSV 관리자가 신청 건과 비자 만료 알림을 관리하는 서비스입니다. FRRO 정부 사이트와 자동으로 연동하지 않으며, 진행 상태는 관리자가 직접 갱신합니다.
 
-First, run the development server:
+사용 도메인: `https://frro.mvsystem.in`
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## 구성
+
+- Next.js App Router, TypeScript, Tailwind CSS
+- PostgreSQL, Prisma ORM 7
+- 서버 세션 쿠키. 브라우저 localStorage는 사용하지 않습니다.
+- 비공개 S3 호환 저장소. 로컬 개발에서 저장소 변수가 없으면 `.data/uploads`를 사용합니다.
+- 이메일 제공자 API. 키가 없으면 미리보기만 저장하고 발송 성공으로 기록하지 않습니다.
+- 비자 만료 45일 전 알림은 데이터베이스에 저장되고, 인증된 Cron 엔드포인트가 처리합니다.
+
+고객 화면은 회사의 공개 신청 건만 보여 줍니다. 관리자 화면은 `/admin`이며 회사 비밀번호로 들어갈 수 없습니다.
+
+## 데이터 모델
+
+회사 접속(`Company`, `CompanyContact`)과 관리자(`AdminUser`)를 분리합니다. 신청자(`Applicant`)는 여러 비자(`VisaRecord`)와 여러 신청 건(`Application`)을 가질 수 있습니다. 관리자 목록용으로 신청자에 No., 한글/영문 이름, 비고를 두고, 비자에는 만료일과 FRRO(RP) 시작·종료일을 둡니다. 비자 만료일의 기준은 `VisaRecord`이며 신청 건에 만료일을 중복 저장하지 않습니다.
+
+진행 이력(`ProgressEvent`)과 내부 메모(`InternalNote`)는 별도입니다. 서류(`Document`)와 파일 버전(`DocumentVersion`)도 분리하며, 버전마다 공개 여부를 가집니다. 알림 예약은 `NotificationJob`, 수신자별 결과는 `EmailDelivery`입니다. 세션, 로그인 시도, 작업 잠금, 관리자 감사 로그를 각각 저장합니다.
+
+## 로컬 실행
+
+Node.js 22 이상이 필요합니다.
+
+```powershell
+cd msv-frro-tracker
+Copy-Item .env.example .env
+docker compose up -d
+npm install
+npx prisma migrate deploy
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`.env`에서 `SESSION_SECRET`, `CRON_SECRET`, `SEED_COMPANY_PASSWORD`를 직접 정한 뒤 관리자와 데모 데이터를 만듭니다.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```powershell
+npm run admin:ensure-root
+$env:ADMIN_LOGIN_ID="msv.admin"
+$env:ADMIN_EMAIL="admin@msv.example"
+$env:ADMIN_NAME="MSV Admin"
+$env:ADMIN_PASSWORD="로컬에서-직접-정한-8자-이상"
+npm run admin:create
+npm run db:seed
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+기본 root 계정은 아이디 `root`, 비밀번호 `admin123`입니다. root만 `/admin/admins`에서 관리자 아이디를 발급할 수 있습니다. 운영 환경에서는 첫 로그인 후 root 비밀번호를 바꾸세요.
 
-## Learn More
+데모 시드는 `SEED_CONFIRM=local`일 때만 동작하며 운영 환경에서 실행하면 중단됩니다. 관리자를 먼저 만들면 샘플 서류와 내부 메모도 함께 만들어집니다. 비활성 회사는 고객 로그인 목록에 나오지 않습니다.
 
-To learn more about Next.js, take a look at the following resources:
+고객 로그인에는 시드의 공개 회사명과 `SEED_COMPANY_PASSWORD`를 사용합니다. 관리자는 `/admin/login`으로 접속합니다.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```powershell
+npm test
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+최근 확인 내용은 [테스트 결과](docs/test-results.md)에 있습니다.
 
-## Deploy on Vercel
+## 운영에 넣기 전에 필요한 설정
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+데이터베이스, `APP_URL`, `SESSION_SECRET`, `CRON_SECRET`이 있어야 로그인과 예약 작업이 동작합니다. 파일 업로드의 운영 저장은 S3 변수 다섯 개가 모두 있어야 합니다. 실제 메일은 `EMAIL_API_KEY`와 인증된 발신 도메인이 있어야 하며, 없으면 `.dev-emails` 미리보기만 남습니다.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+자세한 절차는 다음 문서에 있습니다.
+
+- [이메일 도메인 인증](docs/email-authentication.md)
+- [스케줄러](docs/scheduler.md)
+- [백업과 복구](docs/backup-and-recovery.md)
+
+## 보안 메모
+
+비밀번호는 scrypt로 해시합니다. 세션 토큰은 원문이 아니라 `SESSION_SECRET`을 포함한 해시만 저장합니다. 쿠키는 HttpOnly, SameSite=Lax이며 운영 환경에서는 Secure입니다. 변경 요청은 CSRF 토큰과 Next.js의 Origin 검사를 함께 사용합니다. 고객 조회는 세션의 회사 ID로 다시 제한하며, 내부 메모와 비공개 서류 메타데이터는 고객 쿼리에서 제외합니다.

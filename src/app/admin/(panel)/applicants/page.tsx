@@ -1,0 +1,215 @@
+import Link from "next/link";
+import { AdditionalDocumentUpload } from "@/components/additional-document-upload";
+import { Notice, PageHeader } from "@/components/chrome";
+import { StatusQuickUpdate } from "@/components/status-quick-update";
+import { utcDateToIso } from "@/lib/domain/dates";
+import { compareListNo, formatRosterDate, isRosterCompleteNote } from "@/lib/domain/roster";
+import { getLocale } from "@/lib/locale";
+import { tx } from "@/lib/i18n";
+import { getPrisma } from "@/lib/prisma";
+import { requireAdmin } from "@/lib/session";
+
+export const instant = false;
+
+function one(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? value[0] ?? "" : value ?? "";
+}
+
+export default async function ApplicantsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [locale, query, session] = await Promise.all([getLocale(), searchParams, requireAdmin()]);
+  const companyId = one(query.companyId);
+  const name = one(query.name).trim().toLowerCase();
+  const returnTo = `/admin/applicants${companyId || one(query.name) ? `?${new URLSearchParams({
+    ...(companyId ? { companyId } : {}),
+    ...(one(query.name) ? { name: one(query.name) } : {}),
+  }).toString()}` : ""}`;
+  const [companies, applicants] = await Promise.all([
+    getPrisma().company.findMany({ orderBy: { publicName: "asc" }, select: { id: true, publicName: true } }),
+    getPrisma().applicant.findMany({
+      where: companyId ? { companyId } : undefined,
+      include: {
+        company: { select: { publicName: true } },
+        visas: { where: { isCurrent: true }, take: 1 },
+        applications: {
+          where: { isArchived: false },
+          orderBy: { updatedAt: "desc" },
+          take: 1,
+          select: { id: true, stage: true, status: true },
+        },
+      },
+    }),
+  ]);
+  const rows = applicants
+    .filter((applicant) => {
+      if (!name) return true;
+      return (
+        applicant.fullName.toLowerCase().includes(name) ||
+        (applicant.englishName ?? "").toLowerCase().includes(name) ||
+        (applicant.listNo ?? "").toLowerCase().includes(name)
+      );
+    })
+    .sort((left, right) => {
+      const byCompany = left.company.publicName.localeCompare(right.company.publicName, "ko");
+      if (byCompany !== 0) return byCompany;
+      const byList = compareListNo(left.listNo, right.listNo);
+      if (byList !== 0) return byList;
+      return left.fullName.localeCompare(right.fullName, "ko");
+    });
+
+  return (
+    <div className="grid gap-3">
+      <PageHeader
+        locale={locale}
+        eyebrow={tx(locale, "MSV 관리", "MSV admin")}
+        title={tx(locale, "신청자", "Applicants")}
+        action={<Link className="btn" href="/admin/applicants/new">{tx(locale, "신청자 등록", "Add applicant")}</Link>}
+      />
+      <Notice locale={locale} code={one(query.notice)} />
+      <form className="panel grid gap-2 p-3 md:grid-cols-[1fr_1fr_auto]" method="get">
+        <label className="field">
+          <span>{tx(locale, "회사", "Company")}</span>
+          <select className="control" name="companyId" defaultValue={companyId}>
+            <option value="">{tx(locale, "모든 회사", "All companies")}</option>
+            {companies.map((company) => (
+              <option key={company.id} value={company.id}>{company.publicName}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>{tx(locale, "이름 / 번호 검색", "Search name or No.")}</span>
+          <input className="control" name="name" defaultValue={one(query.name)} />
+        </label>
+        <div className="flex items-end">
+          <button className="btn w-full" type="submit">{tx(locale, "검색", "Search")}</button>
+        </div>
+      </form>
+      {rows.length === 0 ? (
+        <p className="panel p-6 text-center text-muted">{tx(locale, "표시할 신청자가 없습니다.", "There are no applicants to show.")}</p>
+      ) : (
+        <>
+          <div className="panel hidden overflow-x-auto lg:block">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>No.</th>
+                  <th>{tx(locale, "이름 (한글)", "Name (Korean)")}</th>
+                  <th>{tx(locale, "이름 (영문)", "Name (English)")}</th>
+                  <th>{tx(locale, "비자 종류", "Visa Type")}</th>
+                  <th>{tx(locale, "비자 만료일", "Visa Expiry Date")}</th>
+                  <th>{tx(locale, "FRRO(RP) 시작", "FRRO (RP) Valid From")}</th>
+                  <th>{tx(locale, "FRRO(RP) 종료", "FRRO (RP) Valid To")}</th>
+                  <th>{tx(locale, "비고", "Note")}</th>
+                  <th>{tx(locale, "진행 상태", "Progress")}</th>
+                  <th>{tx(locale, "회사", "Company")}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((applicant) => {
+                  const visa = applicant.visas[0];
+                  const application = applicant.applications[0];
+                  const complete = isRosterCompleteNote(applicant.rosterNote);
+                  return (
+                    <tr key={applicant.id} className={complete ? "bg-emerald-50" : "bg-white"}>
+                      <td className="font-semibold tabular-nums">{applicant.listNo || "-"}</td>
+                      <td className="font-semibold">{applicant.fullName}</td>
+                      <td>{applicant.englishName || "-"}</td>
+                      <td>{visa?.visaType || "-"}</td>
+                      <td className="tabular-nums">{formatRosterDate(visa?.expiresOn ? utcDateToIso(visa.expiresOn) : null)}</td>
+                      <td className="tabular-nums">{formatRosterDate(visa?.frroValidFrom ? utcDateToIso(visa.frroValidFrom) : null)}</td>
+                      <td className="tabular-nums">{formatRosterDate(visa?.frroValidTo ? utcDateToIso(visa.frroValidTo) : null)}</td>
+                      <td>{applicant.rosterNote || "-"}</td>
+                      <td>
+                        {application ? (
+                          <div className="grid gap-2">
+                            <StatusQuickUpdate
+                              locale={locale}
+                              csrfToken={session.csrfToken}
+                              applicationId={application.id}
+                              stage={application.stage}
+                              status={application.status}
+                              returnTo={returnTo}
+                            />
+                            <AdditionalDocumentUpload
+                              locale={locale}
+                              csrfToken={session.csrfToken}
+                              applicationId={application.id}
+                              returnTo={returnTo}
+                            />
+                          </div>
+                        ) : (
+                          <span className="text-muted">{tx(locale, "신청 건 없음", "No case")}</span>
+                        )}
+                      </td>
+                      <td className="text-muted">{applicant.company.publicName}</td>
+                      <td className="text-right">
+                        <div className="grid gap-1 justify-items-end">
+                          <Link className="btn btn-secondary btn-small" href={`/admin/applicants/${applicant.id}`}>
+                            {tx(locale, "신청자", "Applicant")}
+                          </Link>
+                          {application ? (
+                            <Link className="btn btn-small" href={`/admin/applications/${application.id}`}>
+                              {tx(locale, "신청 건", "Case")}
+                            </Link>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <ul className="grid gap-2 lg:hidden">
+            {rows.map((applicant) => {
+              const visa = applicant.visas[0];
+              const application = applicant.applications[0];
+              const complete = isRosterCompleteNote(applicant.rosterNote);
+              return (
+                <li key={applicant.id} className={`panel grid gap-2 p-3 ${complete ? "bg-emerald-50" : ""}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs text-muted">No. {applicant.listNo || "-"}</p>
+                      <p className="font-bold">{applicant.fullName}</p>
+                      <p className="text-xs">{applicant.englishName || "-"}</p>
+                    </div>
+                    <Link className="btn btn-secondary btn-small" href={`/admin/applicants/${applicant.id}`}>
+                      {tx(locale, "신청자", "Applicant")}
+                    </Link>
+                  </div>
+                  <p className="text-xs"><span className="text-muted">{tx(locale, "비자", "Visa")}: </span>{visa?.visaType || "-"}</p>
+                  <p className="text-xs"><span className="text-muted">{tx(locale, "만료일", "Expiry")}: </span>{formatRosterDate(visa?.expiresOn ? utcDateToIso(visa.expiresOn) : null)}</p>
+                  <p className="text-xs"><span className="text-muted">FRRO: </span>{formatRosterDate(visa?.frroValidFrom ? utcDateToIso(visa.frroValidFrom) : null)} ~ {formatRosterDate(visa?.frroValidTo ? utcDateToIso(visa.frroValidTo) : null)}</p>
+                  <p className="text-xs"><span className="text-muted">{tx(locale, "비고", "Note")}: </span>{applicant.rosterNote || "-"}</p>
+                  {application ? (
+                    <div className="grid gap-2">
+                      <StatusQuickUpdate
+                        locale={locale}
+                        csrfToken={session.csrfToken}
+                        applicationId={application.id}
+                        stage={application.stage}
+                        status={application.status}
+                        returnTo={returnTo}
+                      />
+                      <AdditionalDocumentUpload
+                        locale={locale}
+                        csrfToken={session.csrfToken}
+                        applicationId={application.id}
+                        returnTo={returnTo}
+                      />
+                    </div>
+                  ) : null}
+                  <p className="text-xs text-muted">{applicant.company.publicName}</p>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}

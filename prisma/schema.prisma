@@ -1,0 +1,429 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Locale {
+  ko
+  en
+}
+
+enum SessionKind {
+  CUSTOMER
+  ADMIN
+}
+
+enum AdminRole {
+  ROOT
+  ADMIN
+}
+
+enum ServiceType {
+  FRRO_REGISTRATION
+  VISA_EXTENSION
+  VISA_CONVERSION
+  EXIT_PERMIT
+  OTHER
+}
+
+enum ProgressStage {
+  DOCUMENTS_PREPARING
+  DOCUMENTS_UNDER_REVIEW
+  APPLICATION_RECEIVED
+  FRRO_REVIEW
+  APPROVED
+  COMPLETED
+}
+
+enum CaseStatus {
+  ON_TRACK
+  CUSTOMER_ACTION_REQUIRED
+  ADDITIONAL_DOCUMENTS
+  VISIT_REQUIRED
+  ON_HOLD
+  REJECTED
+  CANCELLED
+}
+
+enum ActionParty {
+  MSV
+  CUSTOMER
+  FRRO
+}
+
+enum ProgressEventKind {
+  UPDATE
+  STATUS_CHANGE
+}
+
+enum DocumentCategory {
+  PREPARATION
+  SUBMITTED
+  FRRO_REQUEST
+  APPROVAL
+  OTHER
+}
+
+enum NotificationKind {
+  SCHEDULED
+  CATCHUP
+  TEST
+  MANUAL
+}
+
+enum DeliveryState {
+  PENDING
+  SENDING
+  ACCEPTED
+  FAILED
+  UNCERTAIN
+  PREVIEWED
+  CANCELLED
+}
+
+enum RecipientRole {
+  CUSTOMER
+  MSV
+}
+
+enum JobState {
+  PENDING
+  PROCESSING
+  COMPLETED
+  PARTIAL
+  FAILED
+  CANCELLED
+  NEEDS_REVIEW
+}
+
+model Company {
+  id                   String   @id @default(cuid())
+  publicName           String   @unique
+  passwordHash         String
+  isActive             Boolean  @default(true)
+  notificationLocale   Locale   @default(ko)
+  notificationsEnabled Boolean  @default(true)
+  passwordChangedAt    DateTime @default(now())
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  contacts     CompanyContact[]
+  applicants   Applicant[]
+  applications Application[]
+  sessions     Session[]
+
+  @@index([isActive])
+}
+
+model CompanyContact {
+  id                      String   @id @default(cuid())
+  companyId               String
+  name                    String
+  email                   String
+  isNotificationRecipient Boolean  @default(true)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+  company                 Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, email])
+  @@index([companyId])
+}
+
+model AdminUser {
+  id           String    @id @default(cuid())
+  loginId      String    @unique
+  email        String?   @unique
+  name         String
+  passwordHash String
+  role         AdminRole @default(ADMIN)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  sessions              Session[]
+  ownedApplicants       Applicant[]       @relation("ApplicantOwner")
+  ownedApplications     Application[]     @relation("ApplicationOwner")
+  progressEvents        ProgressEvent[]
+  internalNotes         InternalNote[]
+  documentVersions      DocumentVersion[]
+  auditLogs             AuditLog[]
+  triggeredDeliveries   EmailDelivery[]   @relation("ManualSender")
+}
+
+model Applicant {
+  id                         String   @id @default(cuid())
+  companyId                  String
+  listNo                     String?
+  fullName                   String
+  englishName                String?
+  nationality                String
+  rosterNote                 String?
+  msvOwnerId                 String?
+  overrideNotificationEmails String[] @default([])
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  msvOwner     AdminUser?    @relation("ApplicantOwner", fields: [msvOwnerId], references: [id], onDelete: SetNull)
+  visas        VisaRecord[]
+  applications Application[]
+
+  @@index([companyId])
+  @@index([fullName])
+  @@index([englishName])
+  @@index([listNo])
+}
+
+model VisaRecord {
+  id                   String    @id @default(cuid())
+  applicantId          String
+  visaType             String?
+  expiresOn            DateTime? @db.Date
+  frroValidFrom        DateTime? @db.Date
+  frroValidTo          DateTime? @db.Date
+  isCurrent            Boolean   @default(true)
+  notificationsEnabled Boolean   @default(true)
+  endedAt              DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  applicant    Applicant         @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  applications Application[]
+  jobs         NotificationJob[]
+  deliveries   EmailDelivery[]
+
+  @@index([applicantId, isCurrent])
+  @@index([expiresOn])
+}
+
+model Application {
+  id                   String        @id @default(cuid())
+  companyId            String
+  applicantId          String
+  visaRecordId         String?
+  serviceType          ServiceType
+  frroOffice           String?
+  applicationNumber    String?
+  receivedOn           DateTime?     @db.Date
+  msvOwnerId           String?
+  stage                ProgressStage @default(DOCUMENTS_PREPARING)
+  status               CaseStatus    @default(ON_TRACK)
+  nextAction           String?
+  nextActionParty      ActionParty?
+  nextActionDueOn      DateTime?     @db.Date
+  expectedCompletionOn DateTime?     @db.Date
+  isArchived           Boolean       @default(false)
+  isVisibleToCustomer  Boolean       @default(true)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  company    Company      @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  applicant  Applicant    @relation(fields: [applicantId], references: [id], onDelete: Restrict)
+  visa       VisaRecord?  @relation(fields: [visaRecordId], references: [id], onDelete: SetNull)
+  msvOwner   AdminUser?   @relation("ApplicationOwner", fields: [msvOwnerId], references: [id], onDelete: SetNull)
+  events     ProgressEvent[]
+  notes      InternalNote[]
+  documents  Document[]
+
+  @@index([companyId, isVisibleToCustomer, isArchived])
+  @@index([status, stage])
+  @@index([msvOwnerId])
+  @@index([nextActionDueOn])
+}
+
+model ProgressEvent {
+  id                String            @id @default(cuid())
+  applicationId     String
+  occurredAt        DateTime
+  title             String
+  body              String
+  kind              ProgressEventKind @default(UPDATE)
+  stage             ProgressStage?
+  fromStage         ProgressStage?
+  toStage           ProgressStage?
+  fromStatus        CaseStatus?
+  toStatus          CaseStatus?
+  isCustomerVisible Boolean           @default(false)
+  createdByAdminId  String?
+  createdAt         DateTime          @default(now())
+
+  application Application             @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  createdBy   AdminUser?              @relation(fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  attachments ProgressEventDocument[]
+
+  @@index([applicationId, occurredAt])
+  @@index([applicationId, isCustomerVisible])
+}
+
+model InternalNote {
+  id               String   @id @default(cuid())
+  applicationId    String
+  body             String
+  createdByAdminId String
+  createdAt        DateTime @default(now())
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  createdBy   AdminUser   @relation(fields: [createdByAdminId], references: [id], onDelete: Restrict)
+
+  @@index([applicationId])
+}
+
+model Document {
+  id            String           @id @default(cuid())
+  applicationId String
+  title         String
+  category      DocumentCategory
+  description   String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  application Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  versions    DocumentVersion[]
+
+  @@index([applicationId])
+}
+
+model DocumentVersion {
+  id                String    @id @default(cuid())
+  documentId        String
+  versionNumber     Int
+  storageKey        String    @unique
+  originalFileName  String
+  mimeType          String
+  sizeBytes         Int
+  isCustomerVisible Boolean   @default(false)
+  isLatest          Boolean   @default(true)
+  submittedOn       DateTime? @db.Date
+  uploadedByAdminId String
+  uploadedAt        DateTime  @default(now())
+
+  document   Document                @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  uploadedBy AdminUser               @relation(fields: [uploadedByAdminId], references: [id], onDelete: Restrict)
+  eventLinks ProgressEventDocument[]
+
+  @@unique([documentId, versionNumber])
+  @@index([documentId, isLatest])
+  @@index([documentId, isCustomerVisible])
+}
+
+model ProgressEventDocument {
+  eventId           String
+  documentVersionId String
+  event             ProgressEvent   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  version           DocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Restrict)
+
+  @@id([eventId, documentVersionId])
+}
+
+model Session {
+  id            String      @id @default(cuid())
+  tokenHash     String      @unique
+  csrfToken     String
+  kind          SessionKind
+  companyId     String?
+  adminUserId   String?
+  expiresAt     DateTime
+  createdAt     DateTime    @default(now())
+  userAgent     String?
+  ipAddress     String?
+
+  company Company?  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  admin   AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@index([adminUserId])
+  @@index([expiresAt])
+}
+
+model NotificationJob {
+  id             String           @id @default(cuid())
+  visaRecordId   String
+  expiresOn      DateTime         @db.Date
+  scheduledFor   DateTime         @db.Date
+  kind           NotificationKind
+  state          JobState         @default(PENDING)
+  operationalKey String?          @unique
+  lockedAt       DateTime?
+  lockToken      String?
+  lastError      String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  visa       VisaRecord      @relation(fields: [visaRecordId], references: [id], onDelete: Cascade)
+  deliveries EmailDelivery[]
+
+  @@index([state, scheduledFor])
+  @@index([visaRecordId, expiresOn])
+}
+
+model EmailDelivery {
+  id                 String           @id @default(cuid())
+  jobId              String?
+  visaRecordId       String
+  expiresOn          DateTime         @db.Date
+  recipientEmail     String
+  recipientRole      RecipientRole
+  locale             Locale
+  kind               NotificationKind
+  state              DeliveryState    @default(PENDING)
+  providerMessageId  String?
+  idempotencyKey     String           @unique
+  dedupeKey          String?          @unique
+  attemptCount       Int              @default(0)
+  nextRetryAt        DateTime?
+  acceptedAt         DateTime?
+  errorSummary       String?
+  subjectSnapshot    String?
+  contentSnapshot    Json?
+  triggeredByAdminId String?
+  manualReason       String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  job         NotificationJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  visa        VisaRecord       @relation(fields: [visaRecordId], references: [id], onDelete: Cascade)
+  triggeredBy AdminUser?       @relation("ManualSender", fields: [triggeredByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([visaRecordId, expiresOn])
+  @@index([state, nextRetryAt])
+  @@index([kind, state])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  adminUserId String?
+  action      String
+  entityType  String
+  entityId    String?
+  metadata    Json?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  admin AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  scope     String
+  subject   String
+  ipAddress String
+  success   Boolean
+  createdAt DateTime @default(now())
+
+  @@index([scope, subject, ipAddress, createdAt])
+  @@index([scope, ipAddress, createdAt])
+}
+
+model SchedulerLock {
+  name        String   @id
+  owner       String
+  lockedUntil DateTime
+  updatedAt   DateTime @updatedAt
+}
