@@ -46,7 +46,7 @@ npm run db:seed
 npm run dev
 ```
 
-로컬 개발용 초기 ROOT 계정은 아이디 `root`, 비밀번호 `admin123`입니다. ROOT만 `/admin/admins`에서 관리자 아이디를 발급할 수 있습니다. Railway에서는 8자 이상의 별도 `ROOT_INITIAL_PASSWORD`를 설정한 상태로 `npm run admin:ensure-root`를 한 번 실행합니다. 이 명령은 기존 ROOT 비밀번호를 변경하지 않습니다.
+로컬 개발용 초기 ROOT 계정은 아이디 `root`, 비밀번호 `admin123`입니다. ROOT만 `/admin/admins`에서 관리자 아이디를 발급할 수 있습니다. Railway에서는 7자 이상의 별도 `ROOT_INITIAL_PASSWORD`를 설정한 상태로 `npm run admin:ensure-root`를 한 번 실행합니다. 이 명령은 기존 ROOT 비밀번호를 변경하지 않습니다.
 
 데모 시드는 `SEED_CONFIRM=local`일 때만 동작하며 운영 환경에서 실행하면 중단됩니다. 관리자를 먼저 만들면 샘플 서류와 내부 메모도 함께 만들어집니다. 비활성 회사는 고객 로그인 목록에 나오지 않습니다.
 
