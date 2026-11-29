@@ -26,3 +26,22 @@ export function formatRosterDate(iso: string | null | undefined): string {
   if (!year || !month || !day) return iso;
   return `${year}/${month}/${day}`;
 }
+
+function normalizeRosterSearch(value: string): string {
+  return value.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+}
+
+export function matchesRosterSearch(applicant: {
+  listNo: string | null;
+  fullName: string;
+  englishName: string | null;
+  company: { publicName: string };
+}, query: string): boolean {
+  const needle = normalizeRosterSearch(query).replace(/^no\.(?=\d)/, "");
+  if (!needle) return true;
+  if (/^\d+(?:\.\d+)*$/.test(needle)) {
+    return normalizeRosterSearch(applicant.listNo ?? "") === needle;
+  }
+  return [applicant.fullName, applicant.englishName ?? "", applicant.company.publicName]
+    .some((value) => normalizeRosterSearch(value).includes(needle));
+}

@@ -3,7 +3,7 @@ import { AdditionalDocumentUpload } from "@/components/additional-document-uploa
 import { Notice, PageHeader } from "@/components/chrome";
 import { StatusQuickUpdate } from "@/components/status-quick-update";
 import { utcDateToIso } from "@/lib/domain/dates";
-import { compareListNo, formatRosterDate, isRosterCompleteNote } from "@/lib/domain/roster";
+import { compareListNo, formatRosterDate, isRosterCompleteNote, matchesRosterSearch } from "@/lib/domain/roster";
 import { getLocale } from "@/lib/locale";
 import { tx } from "@/lib/i18n";
 import { getPrisma } from "@/lib/prisma";
@@ -22,10 +22,10 @@ export default async function ApplicantsPage({
 }) {
   const [locale, query, session] = await Promise.all([getLocale(), searchParams, requireAdmin()]);
   const companyId = one(query.companyId);
-  const name = one(query.name).trim().toLowerCase();
-  const returnTo = `/admin/applicants${companyId || one(query.name) ? `?${new URLSearchParams({
+  const name = one(query.name).trim();
+  const returnTo = `/admin/applicants${companyId || name ? `?${new URLSearchParams({
     ...(companyId ? { companyId } : {}),
-    ...(one(query.name) ? { name: one(query.name) } : {}),
+    ...(name ? { name } : {}),
   }).toString()}` : ""}`;
   const [companies, applicants] = await Promise.all([
     getPrisma().company.findMany({ orderBy: { publicName: "asc" }, select: { id: true, publicName: true } }),
@@ -44,14 +44,7 @@ export default async function ApplicantsPage({
     }),
   ]);
   const rows = applicants
-    .filter((applicant) => {
-      if (!name) return true;
-      return (
-        applicant.fullName.toLowerCase().includes(name) ||
-        (applicant.englishName ?? "").toLowerCase().includes(name) ||
-        (applicant.listNo ?? "").toLowerCase().includes(name)
-      );
-    })
+    .filter((applicant) => matchesRosterSearch(applicant, name))
     .sort((left, right) => {
       const byCompany = left.company.publicName.localeCompare(right.company.publicName, "ko");
       if (byCompany !== 0) return byCompany;
@@ -80,13 +73,15 @@ export default async function ApplicantsPage({
           </select>
         </label>
         <label className="field">
-          <span>{tx(locale, "이름 / 번호 검색", "Search name or No.")}</span>
-          <input className="control" name="name" defaultValue={one(query.name)} />
+          <span>{tx(locale, "이름·회사명·번호 검색", "Search name, company, or No.")}</span>
+          <input className="control" type="search" name="name" defaultValue={name} />
         </label>
-        <div className="flex items-end">
+        <div className="flex items-end gap-2">
+          {(companyId || name) && <Link className="btn btn-secondary shrink-0" href="/admin/applicants">{tx(locale, "초기화", "Clear")}</Link>}
           <button className="btn w-full" type="submit">{tx(locale, "검색", "Search")}</button>
         </div>
       </form>
+      {(companyId || name) && <p className="text-sm text-muted">{tx(locale, `검색 결과 ${rows.length}명`, `${rows.length} matching applicants`)}</p>}
       {rows.length === 0 ? (
         <p className="panel p-6 text-center text-muted">{tx(locale, "표시할 신청자가 없습니다.", "There are no applicants to show.")}</p>
       ) : (

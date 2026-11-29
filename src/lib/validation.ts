@@ -19,14 +19,14 @@ const optionalDate = z
 
 export const companyCreateSchema = z.object({
   publicName: z.string().trim().min(1).max(160),
-  password: z.string().min(10).max(200),
+  password: z.string().min(8).max(200),
   isActive: z.boolean(),
   notificationLocale: localeSchema,
   notificationsEnabled: z.boolean(),
 });
 
 export const companyUpdateSchema = companyCreateSchema.extend({
-  password: z.string().max(200).refine((value) => value.length === 0 || value.length >= 10),
+  password: z.string().max(200).refine((value) => value.length === 0 || value.length >= 8),
 });
 
 export const contactSchema = z.object({

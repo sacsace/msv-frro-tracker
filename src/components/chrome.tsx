@@ -20,11 +20,10 @@ export function LocaleSwitch({ locale }: { locale: Locale }) {
   );
 }
 
-export function SiteFooter({ locale }: { locale: Locale }) {
+export function SiteFooter() {
   return (
     <footer className="site-footer">
       <p className="site-footer-company">Minsub Ventures Private Limited</p>
-      <p>{tx(locale, "FRRO 신청 진행 조회 서비스", "FRRO case tracking service")}</p>
     </footer>
   );
 }

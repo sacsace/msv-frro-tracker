@@ -12,7 +12,7 @@ export function LoginLayout({ locale, children }: { locale: Locale; children: Re
       <main className="login-stage">
         <div className="login-body">{children}</div>
       </main>
-      <SiteFooter locale={locale} />
+      <SiteFooter />
     </div>
   );
 }

@@ -52,7 +52,7 @@ export default async function ApplicationsPage({
       orderBy: { updatedAt: "desc" },
     }),
     getPrisma().company.findMany({ orderBy: { publicName: "asc" }, select: { id: true, publicName: true } }),
-    getPrisma().adminUser.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
+    getPrisma().adminUser.findMany({ where: { isActive: true, role: "ADMIN" }, select: { id: true, name: true } }),
   ]);
   return (
     <div className="grid gap-3">

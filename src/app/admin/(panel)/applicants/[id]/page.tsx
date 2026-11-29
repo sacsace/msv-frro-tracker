@@ -32,10 +32,11 @@ export default async function ApplicantDetailPage({
       where: { id },
       include: { company: true, visas: { orderBy: { createdAt: "desc" } } },
     }),
-    getPrisma().adminUser.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
+    getPrisma().adminUser.findMany({ where: { isActive: true, role: "ADMIN" }, select: { id: true, name: true } }),
   ]);
   if (!applicant) notFound();
   const today = kolkataToday(now);
+  const unlistedOwnerId = applicant.msvOwnerId && !admins.some((admin) => admin.id === applicant.msvOwnerId) ? applicant.msvOwnerId : null;
   return (
     <div className="grid gap-5">
       <PageHeader locale={locale} title={applicant.fullName} />
@@ -59,6 +60,7 @@ export default async function ApplicantDetailPage({
           <span>{tx(locale, "MSV 담당자", "MSV officer")}</span>
           <select className="control" name="msvOwnerId" defaultValue={applicant.msvOwnerId ?? ""}>
             <option value="">{tx(locale, "기본 알림 메일 사용", "Use the default MSV mailbox")}</option>
+            {unlistedOwnerId && <option value={unlistedOwnerId}>{tx(locale, "기존 설정 유지", "Keep current assignment")}</option>}
             {admins.map((admin) => <option key={admin.id} value={admin.id}>{admin.name}</option>)}
           </select>
         </label>

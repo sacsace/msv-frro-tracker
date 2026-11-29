@@ -12,7 +12,7 @@ async function main() {
     throw new Error("Demo seed is local only. Set SEED_CONFIRM=local and do not run it in production.");
   }
   const password = process.env.SEED_COMPANY_PASSWORD?.trim() ?? "";
-  if (password.length < 10) throw new Error("Set SEED_COMPANY_PASSWORD to at least 10 characters.");
+  if (password.length < 8) throw new Error("Set SEED_COMPANY_PASSWORD to at least 8 characters.");
 
   await ensureRootAdmin();
   const prisma = getPrisma();

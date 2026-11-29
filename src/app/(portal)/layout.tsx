@@ -24,7 +24,7 @@ export default async function PortalLayout({ children }: { children: React.React
         </div>
       </header>
       <main className="flex-1">{children}</main>
-      <SiteFooter locale={locale} />
+      <SiteFooter />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
+import type { Prisma } from "@/generated/prisma/client";
 import { ExpiryBadge, StatusBadge } from "@/components/badges";
-import { PageHeader } from "@/components/chrome";
 import { resolveRecipients } from "@/lib/domain/recipients";
 import { addDays, dateToUtcNoon, formatIsoDate, formatKolkataDateTime, kolkataToday, utcDateToIso } from "@/lib/domain/dates";
 import { getLocale } from "@/lib/locale";
@@ -15,20 +15,23 @@ export default async function AdminHome() {
   const [locale, now] = await Promise.all([getLocale(), requestNow()]);
   const today = kolkataToday(now);
   const prisma = getPrisma();
-  const [actionNeeded, overdue, visas, recent, failed] = await Promise.all([
+  const actionWhere: Prisma.ApplicationWhereInput = { isArchived: false, status: { in: ["CUSTOMER_ACTION_REQUIRED", "ADDITIONAL_DOCUMENTS", "VISIT_REQUIRED"] } };
+  const overdueWhere: Prisma.ApplicationWhereInput = {
+    isArchived: false,
+    nextActionDueOn: { lt: dateToUtcNoon(today) },
+    stage: { not: "COMPLETED" },
+    status: { notIn: ["REJECTED", "CANCELLED"] },
+  };
+  const failedWhere: Prisma.EmailDeliveryWhereInput = { state: { in: ["FAILED", "UNCERTAIN"] } };
+  const [actionNeeded, overdue, visas, recent, failed, actionCount, overdueCount, failedCount] = await Promise.all([
     prisma.application.findMany({
-      where: { isArchived: false, status: { in: ["CUSTOMER_ACTION_REQUIRED", "ADDITIONAL_DOCUMENTS", "VISIT_REQUIRED"] } },
+      where: actionWhere,
       include: { company: true, applicant: true },
       orderBy: { updatedAt: "desc" },
       take: 12,
     }),
     prisma.application.findMany({
-      where: {
-        isArchived: false,
-        nextActionDueOn: { lt: dateToUtcNoon(today) },
-        stage: { not: "COMPLETED" },
-        status: { notIn: ["REJECTED", "CANCELLED"] },
-      },
+      where: overdueWhere,
       include: { company: true, applicant: true },
       orderBy: { nextActionDueOn: "asc" },
       take: 12,
@@ -44,11 +47,14 @@ export default async function AdminHome() {
       take: 8,
     }),
     prisma.emailDelivery.findMany({
-      where: { state: { in: ["FAILED", "UNCERTAIN"] } },
+      where: failedWhere,
       include: { visa: { include: { applicant: { include: { company: true } } } } },
       orderBy: { updatedAt: "desc" },
       take: 12,
     }),
+    prisma.application.count({ where: actionWhere }),
+    prisma.application.count({ where: overdueWhere }),
+    prisma.emailDelivery.count({ where: failedWhere }),
   ]);
   const horizon = addDays(today, 45);
   const expiring = visas.filter((visa) => visa.expiresOn && utcDateToIso(visa.expiresOn) <= horizon);
@@ -67,69 +73,87 @@ export default async function AdminHome() {
 
   return (
     <div className="grid gap-5">
-      <PageHeader locale={locale} eyebrow={tx(locale, "MSV 관리", "MSV admin")} title={tx(locale, "관리자 대시보드", "Administrator dashboard")} />
-      <section className="grid gap-3 md:grid-cols-4">
-        <Stat label={tx(locale, "고객 조치 필요", "Customer action")} value={actionNeeded.length} />
-        <Stat label={tx(locale, "기한 초과", "Overdue")} value={overdue.length} />
-        <Stat label={tx(locale, "비자 만료 임박·만료", "Visa expiry watch")} value={expiring.length} />
-        <Stat label={tx(locale, "이메일 확인 필요", "Email follow-up")} value={failed.length + missingRecipients.length + missingExpiry.length} />
+      <h1 className="text-xl font-bold text-navy">{tx(locale, "관리자 대시보드", "Administrator dashboard")}</h1>
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label={tx(locale, "고객 조치 필요", "Customer action")} value={actionCount} href="#customer-actions" />
+        <Stat label={tx(locale, "기한 초과", "Overdue")} value={overdueCount} href="#overdue-actions" />
+        <Stat label={tx(locale, "비자 만료 임박·만료", "Visa expiry watch")} value={expiring.length} href="#visa-expiry" />
+        <Stat label={tx(locale, "이메일 확인 필요", "Email follow-up")} value={failedCount + missingRecipients.length + missingExpiry.length} href={failedCount ? "#email-errors" : "#visa-setup"} />
       </section>
-      <Section title={tx(locale, "고객 조치 필요", "Customer action needed")}>
-        {actionNeeded.map((item) => (
-          <CaseRow key={item.id} locale={locale} id={item.id} company={item.company.publicName} name={item.applicant.fullName} status={item.status} />
-        ))}
-      </Section>
-      <Section title={tx(locale, "기한이 지난 조치", "Overdue actions")}>
-        {overdue.map((item) => (
-          <CaseRow key={item.id} locale={locale} id={item.id} company={item.company.publicName} name={item.applicant.fullName} extra={item.nextActionDueOn ? formatIsoDate(utcDateToIso(item.nextActionDueOn), locale) : ""} status={item.status} />
-        ))}
-      </Section>
-      <Section title={tx(locale, "비자 만료 임박 및 만료", "Visas expiring or expired")}>
-        {expiring.map((visa) => (
-          <p key={visa.id} className="flex flex-wrap items-center gap-2 text-sm">
-            <span>{visa.applicant.company.publicName} · {visa.applicant.fullName}</span>
-            <ExpiryBadge locale={locale} expiresOn={visa.expiresOn ? utcDateToIso(visa.expiresOn) : null} today={today} />
-          </p>
-        ))}
-      </Section>
-      <Section title={tx(locale, "만료일 또는 수신자 설정 필요", "Missing expiry dates or recipients")}>
-        {missingExpiry.map((visa) => (
-          <p key={visa.id} className="text-sm">{visa.applicant.company.publicName} · {visa.applicant.fullName} · {tx(locale, "만료일 없음", "No expiry date")}</p>
-        ))}
-        {missingRecipients.map((visa) => (
-          <p key={`${visa.id}-mail`} className="text-sm">{visa.applicant.company.publicName} · {visa.applicant.fullName} · {tx(locale, "고객 수신자 없음", "No customer recipient")}</p>
-        ))}
-      </Section>
-      <Section title={tx(locale, "이메일 실패 및 확인 필요", "Failed or uncertain email")}>
-        {failed.map((delivery) => (
-          <p key={delivery.id} className="text-sm">
-            <Link className="font-semibold text-blue" href={`/admin/notifications/${delivery.id}`}>
-              {delivery.visa.applicant.company.publicName} · {delivery.recipientEmail} · {delivery.errorSummary || delivery.state}
-            </Link>
-          </p>
-        ))}
-      </Section>
-      <Section title={tx(locale, "최근 업데이트", "Recent updates")}>
-        {recent.map((item) => (
-          <p key={item.id} className="text-sm">
-            <Link className="font-semibold text-blue" href={`/admin/applications/${item.id}`}>{item.company.publicName} · {item.applicant.fullName}</Link>
-            <span className="text-muted"> · {formatKolkataDateTime(item.updatedAt, locale)}</span>
-          </p>
-        ))}
-      </Section>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Section locale={locale} id="customer-actions" count={actionCount} shown={actionNeeded.length} title={tx(locale, "고객 조치 필요", "Customer action needed")}>
+          {actionNeeded.map((item) => (
+            <CaseRow key={item.id} locale={locale} id={item.id} company={item.company.publicName} name={item.applicant.fullName} status={item.status} />
+          ))}
+        </Section>
+        <Section locale={locale} id="overdue-actions" count={overdueCount} shown={overdue.length} title={tx(locale, "기한이 지난 조치", "Overdue actions")}>
+          {overdue.map((item) => (
+            <CaseRow key={item.id} locale={locale} id={item.id} company={item.company.publicName} name={item.applicant.fullName} extra={item.nextActionDueOn ? formatIsoDate(utcDateToIso(item.nextActionDueOn), locale) : ""} status={item.status} />
+          ))}
+        </Section>
+        <Section locale={locale} id="visa-expiry" count={expiring.length} title={tx(locale, "비자 만료 임박 및 만료", "Visas expiring or expired")}>
+          {expiring.map((visa) => (
+            <p key={visa.id} className="flex flex-wrap items-center gap-2 text-sm">
+              <Link className="font-semibold text-blue hover:underline" href={"/admin/applicants/" + visa.applicant.id}>{visa.applicant.company.publicName} · {visa.applicant.fullName}</Link>
+              <ExpiryBadge locale={locale} expiresOn={visa.expiresOn ? utcDateToIso(visa.expiresOn) : null} today={today} />
+              {visa.expiresOn && <span className="text-muted">{formatIsoDate(utcDateToIso(visa.expiresOn), locale)}</span>}
+            </p>
+          ))}
+        </Section>
+        <Section locale={locale} id="visa-setup" count={missingExpiry.length + missingRecipients.length} title={tx(locale, "만료일 또는 수신자 설정 필요", "Missing expiry dates or recipients")}>
+          {missingExpiry.map((visa) => (
+            <p key={visa.id} className="text-sm">{visa.applicant.company.publicName} · {visa.applicant.fullName} · {tx(locale, "만료일 없음", "No expiry date")}</p>
+          ))}
+          {missingRecipients.map((visa) => (
+            <p key={`${visa.id}-mail`} className="text-sm">{visa.applicant.company.publicName} · {visa.applicant.fullName} · {tx(locale, "고객 수신자 없음", "No customer recipient")}</p>
+          ))}
+        </Section>
+        <Section locale={locale} id="email-errors" count={failedCount} shown={failed.length} title={tx(locale, "이메일 실패 및 확인 필요", "Failed or uncertain email")}>
+          {failed.map((delivery) => (
+            <p key={delivery.id} className="text-sm">
+              <Link className="font-semibold text-blue" href={`/admin/notifications/${delivery.id}`}>
+                {delivery.visa.applicant.company.publicName} · {delivery.recipientEmail} · {delivery.errorSummary || delivery.state}
+              </Link>
+            </p>
+          ))}
+        </Section>
+        <Section locale={locale} id="recent-updates" count={recent.length} title={tx(locale, "최근 업데이트", "Recent updates")}>
+          {recent.map((item) => (
+            <p key={item.id} className="text-sm">
+              <Link className="font-semibold text-blue" href={`/admin/applications/${item.id}`}>{item.company.publicName} · {item.applicant.fullName}</Link>
+              <span className="text-muted"> · {formatKolkataDateTime(item.updatedAt, locale)}</span>
+            </p>
+          ))}
+        </Section>
+      </div>
     </div>
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
-  return <article className="panel p-4"><p className="text-sm text-muted">{label}</p><p className="text-3xl font-bold text-navy">{value}</p></article>;
+function Stat({ label, value, href }: { label: string; value: number; href: string }) {
+  return (
+    <a href={href} className="panel grid gap-1 p-4 hover:border-blue">
+      <span className="text-sm text-muted">{label}</span>
+      <span className="text-3xl font-semibold tabular-nums text-navy">{value}</span>
+    </a>
+  );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ locale, id, title, count, shown = count, children }: {
+  locale: Locale;
+  id: string;
+  title: string;
+  count: number;
+  shown?: number;
+  children: React.ReactNode;
+}) {
   return (
-    <section className="panel grid gap-2 p-4">
-      <h2 className="font-bold text-navy">{title}</h2>
-      {children}
+    <section id={id} aria-labelledby={id + "-heading"} className="panel scroll-mt-4 p-4">
+      <h2 id={id + "-heading"} className="mb-2 font-bold text-navy">{title}</h2>
+      <div className="grid divide-y divide-line [&>p]:py-2">
+        {count === 0 ? <p className="text-sm text-muted">{tx(locale, "해당 항목 없음", "No items")}</p> : children}
+      </div>
+      {count > shown && <p className="pt-2 text-xs text-muted">{tx(locale, `전체 ${count}건 중 ${shown}건 표시`, `Showing ${shown} of ${count}`)}</p>}
     </section>
   );
 }

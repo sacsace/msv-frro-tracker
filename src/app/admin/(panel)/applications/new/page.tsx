@@ -17,7 +17,7 @@ export default async function NewApplicationPage() {
     getPrisma().company.findMany({ orderBy: { publicName: "asc" }, select: { id: true, publicName: true } }),
     getPrisma().applicant.findMany({ orderBy: { fullName: "asc" }, select: { id: true, companyId: true, fullName: true } }),
     getPrisma().visaRecord.findMany({ orderBy: { createdAt: "desc" }, select: { id: true, applicantId: true, visaType: true, expiresOn: true, isCurrent: true } }),
-    getPrisma().adminUser.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
+    getPrisma().adminUser.findMany({ where: { isActive: true, role: "ADMIN" }, select: { id: true, name: true } }),
   ]);
   return (
     <div>

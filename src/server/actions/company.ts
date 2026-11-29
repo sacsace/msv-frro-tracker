@@ -80,7 +80,15 @@ export async function updateCompany(_prev: FormState, formData: FormData): Promi
     notificationLocale: field(formData, "notificationLocale"),
     notificationsEnabled: checked(formData, "notificationsEnabled"),
   });
-  if (!parsed.success || !id) return { error: invalid(guardResult.locale) };
+  if (!id) return { error: invalid(guardResult.locale) };
+  if (!parsed.success) {
+    const { publicName, password, notificationLocale } = parsed.error.flatten().fieldErrors;
+    const { locale } = guardResult;
+    if (publicName) return { error: tx(locale, "공개용 회사명을 1~160자로 입력해 주세요.", "Enter a public company name of 1–160 characters.") };
+    if (password) return { error: tx(locale, "현재 비밀번호를 유지하려면 비워 두세요. 새 비밀번호는 8~200자여야 합니다.", "Leave the password blank to keep it, or enter a new password of 8–200 characters.") };
+    if (notificationLocale) return { error: tx(locale, "알림 언어를 선택해 주세요.", "Select a notice language.") };
+    return { error: invalid(locale) };
+  }
   const passwordUpdated = parsed.data.password.length > 0;
   const plan = companyAccessChangePlan({ nextActive: parsed.data.isActive, passwordUpdated });
   try {
