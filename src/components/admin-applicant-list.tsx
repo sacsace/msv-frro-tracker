@@ -8,7 +8,7 @@ import { StatusQuickUpdate } from "@/components/status-quick-update";
 import { utcDateToIso } from "@/lib/domain/dates";
 import { compareListNo, formatRosterDate, isRosterCompleteNote, matchesRosterSearch } from "@/lib/domain/roster";
 import { getLocale } from "@/lib/locale";
-import { serviceLabel, stageLabel, statusLabel, tx } from "@/lib/i18n";
+import { serviceLabel, stageLabel, statusLabel, tx, visaTypeLabel } from "@/lib/i18n";
 import { getPrisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/session";
 
@@ -116,7 +116,7 @@ export async function ApplicantList({
             </span>
             {application.visa && application.visa.id !== applicant.visas[0]?.id && (
               <span className="text-xs text-muted">
-                {tx(locale, "연결 비자", "Linked visa")} · {application.visa.visaType || "-"}
+                {tx(locale, "연결 비자", "Linked visa")} · {visaTypeLabel(locale, application.visa.visaType) || "-"}
                 {" · "}{formatRosterDate(application.visa.expiresOn ? utcDateToIso(application.visa.expiresOn) : null)}
               </span>
             )}
@@ -250,17 +250,17 @@ export async function ApplicantList({
                         {renderDetailLink(applicant)}
                       </td>
                       <td>{applicant.englishName || "-"}</td>
-                      <td>{visa?.visaType || "-"}</td>
+                      <td>{visaTypeLabel(locale, visa?.visaType) || "-"}</td>
                       <td className="tabular-nums">{formatRosterDate(visa?.expiresOn ? utcDateToIso(visa.expiresOn) : null)}</td>
                       <td className="tabular-nums">{formatRosterDate(visa?.frroValidFrom ? utcDateToIso(visa.frroValidFrom) : null)}</td>
                       <td className="tabular-nums">{formatRosterDate(visa?.frroValidTo ? utcDateToIso(visa.frroValidTo) : null)}</td>
                       <td>{applicant.rosterNote || "-"}</td>
                       {progress && <td>{renderCases(applicant)}</td>}
                       <td className="text-muted">{applicant.company.publicName}</td>
-                      {!progress && <td className="text-right">
-                        <div className="grid gap-1 justify-items-end">
-                          <Link className="btn btn-secondary btn-small relative z-10 text-rose-900" href={"/admin/applicants/" + applicant.id + "?delete=1#delete-applicant"}>{tx(locale, "삭제", "Delete")}</Link>
-                          <Link className="btn btn-secondary btn-small relative z-10" href={`/admin/applications/new?applicantId=${encodeURIComponent(applicant.id)}`}>{tx(locale, "신청 건 추가", "Add application")}</Link>
+                      {!progress && <td className="w-px whitespace-nowrap text-right">
+                        <div className="ml-auto flex w-max items-center gap-1.5">
+                          <Link className="btn btn-secondary btn-small relative z-10 shrink-0 whitespace-nowrap text-rose-900" href={"/admin/applicants/" + applicant.id + "?delete=1#delete-applicant"}>{tx(locale, "삭제", "Delete")}</Link>
+                          <Link className="btn btn-secondary btn-small relative z-10 shrink-0 whitespace-nowrap" href={`/admin/applications/new?applicantId=${encodeURIComponent(applicant.id)}`}>{tx(locale, "신청 건 추가", "Add application")}</Link>
                         </div>
                       </td>}
                     </tr>
@@ -287,11 +287,11 @@ export async function ApplicantList({
                       <Link className="btn btn-secondary btn-small" href={`/admin/applicants/${applicant.id}`}>
                         {tx(locale, "신청자", "Applicant")}
                       </Link>
-                      <Link className="btn btn-secondary btn-small relative z-10 text-rose-900" href={"/admin/applicants/" + applicant.id + "?delete=1#delete-applicant"}>{tx(locale, "삭제", "Delete")}</Link>
-                      <Link className="btn btn-secondary btn-small relative z-10" href={`/admin/applications/new?applicantId=${encodeURIComponent(applicant.id)}`}>{tx(locale, "신청 건 추가", "Add application")}</Link>
+                      <Link className="btn btn-secondary btn-small relative z-10 shrink-0 whitespace-nowrap text-rose-900" href={"/admin/applicants/" + applicant.id + "?delete=1#delete-applicant"}>{tx(locale, "삭제", "Delete")}</Link>
+                      <Link className="btn btn-secondary btn-small relative z-10 shrink-0 whitespace-nowrap" href={`/admin/applications/new?applicantId=${encodeURIComponent(applicant.id)}`}>{tx(locale, "신청 건 추가", "Add application")}</Link>
                     </div>}
                   </div>
-                  <p className="text-xs"><span className="text-muted">{tx(locale, "비자", "Visa")}: </span>{visa?.visaType || "-"}</p>
+                  <p className="text-xs"><span className="text-muted">{tx(locale, "비자", "Visa")}: </span>{visaTypeLabel(locale, visa?.visaType) || "-"}</p>
                   <p className="text-xs"><span className="text-muted">{tx(locale, "만료일", "Expiry")}: </span>{formatRosterDate(visa?.expiresOn ? utcDateToIso(visa.expiresOn) : null)}</p>
                   <p className="text-xs"><span className="text-muted">FRRO: </span>{formatRosterDate(visa?.frroValidFrom ? utcDateToIso(visa.frroValidFrom) : null)} ~ {formatRosterDate(visa?.frroValidTo ? utcDateToIso(visa.frroValidTo) : null)}</p>
                   <p className="text-xs"><span className="text-muted">{tx(locale, "비고", "Note")}: </span>{applicant.rosterNote || "-"}</p>

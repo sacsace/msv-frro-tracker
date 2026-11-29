@@ -6,7 +6,7 @@ import { ActionForm, SubmitButton } from "@/components/form";
 import { ExpiryBadge } from "@/components/badges";
 import { formatIsoDate, formatKolkataDateTime, kolkataToday, utcDateToIso } from "@/lib/domain/dates";
 import { getLocale } from "@/lib/locale";
-import { tx } from "@/lib/i18n";
+import { tx, visaTypeLabel } from "@/lib/i18n";
 import { getPrisma } from "@/lib/prisma";
 import { requestNow } from "@/lib/request-time";
 import { requireAdmin } from "@/lib/session";
@@ -87,7 +87,7 @@ export default async function ApplicantDetailPage({
             {applicant.visas.map((visa) => (
               <article key={visa.id} className="grid gap-3 rounded-lg border border-line p-3 sm:p-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <strong>{visa.visaType || tx(locale, "종류 미입력", "Type not recorded")}</strong>
+                  <strong>{visaTypeLabel(locale, visa.visaType) || tx(locale, "종류 미입력", "Type not recorded")}</strong>
                   <ExpiryBadge locale={locale} expiresOn={visa.expiresOn ? utcDateToIso(visa.expiresOn) : null} today={today} />
                   {visa.isCurrent ? <span className="badge badge-blue">{tx(locale, "현재 관리 중", "Currently managed")}</span> : <span className="badge badge-slate">{tx(locale, "관리 종료", "Ended")}</span>}
                 </div>

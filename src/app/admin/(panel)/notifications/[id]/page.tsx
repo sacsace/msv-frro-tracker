@@ -63,7 +63,16 @@ export default async function NotificationDetailPage({
       <section className="panel grid gap-2 p-4">
         <h2 className="font-bold">{tx(locale, "현재 내용 미리보기", "Current content preview")}</h2>
         <p className="text-sm font-semibold">{content.subject}</p>
-        <pre className="whitespace-pre-wrap text-sm leading-6">{content.text}</pre>
+        <iframe
+          className="h-[42rem] w-full rounded-lg border border-line"
+          title={tx(locale, "메일 디자인 미리보기", "Email design preview")}
+          sandbox=""
+          srcDoc={content.html}
+        />
+        <details className="text-sm">
+          <summary className="cursor-pointer text-muted">{tx(locale, "텍스트 버전", "Plain text version")}</summary>
+          <pre className="mt-2 whitespace-pre-wrap leading-6">{content.text}</pre>
+        </details>
       </section>
       {delivery.state === "FAILED" || delivery.state === "PREVIEWED" ? (
         <form action={retryDelivery}>

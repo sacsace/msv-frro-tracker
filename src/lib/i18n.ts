@@ -6,6 +6,40 @@ export function tx(locale: Locale, korean: string, english: string): string {
   return locale === "ko" ? korean : english;
 }
 
+export function visaTypeLabel(locale: Locale, value: string | null | undefined): string {
+  const normalized = value?.trim().toUpperCase();
+  const dependentCode = normalized?.match(/^(?:.*\()?((?:E-?[12]|B-?1)X)\)?$/)?.[1].replace("-", "");
+  switch (dependentCode) {
+    case "E2X":
+      return tx(locale, "주재원 비자 동반 비자 (E-2X)", "Expatriate Dependent Visa (E-2X)");
+    case "E1X":
+      return tx(locale, "취업 비자 동반 비자 (E-1X)", "Employment Dependent Visa (E-1X)");
+    case "B1X":
+      return tx(locale, "사업주 비자 동반 비자 (B-1X)", "Business Owner Dependent Visa (B-1X)");
+  }
+  if (normalized === "E1" || normalized === "E-1" || normalized === "EMPLOYMENT VISA (E1)") {
+    return tx(locale, "취업 비자 (E1)", "Employment Visa (E1)");
+  }
+  if (normalized === "E2" || normalized === "E-2" || normalized === "EMPLOYMENT VISA (E2)") {
+    return tx(locale, "주재원 비자 (E2)", "Expatriate Visa (E2)");
+  }
+  if (normalized === "F" || normalized === "FOREIGN STUDENT VISA (F)" || normalized === "STUDENT VISA (F)") {
+    return tx(locale, "학생 비자 (F)", "Foreign Student Visa (F)");
+  }
+  const businessCode = normalized?.match(/^(?:B-?([1-4])|BUSINESS VISA \(B-?([1-4])\))$/);
+  switch (businessCode?.[1] ?? businessCode?.[2]) {
+    case "1":
+      return tx(locale, "사업주 비자 (B-1)", "Business Owner Visa (B-1)");
+    case "2":
+      return tx(locale, "비즈니스 비자 (B-2)", "Business Visa (B-2)");
+    case "3":
+      return tx(locale, "문화·공연 비자 (B-3, 기존 코드)", "Cultural Activities Visa (B-3, legacy)");
+    case "4":
+      return tx(locale, "생산투자 비자 (B-4, 기존 코드)", "Production Investment Visa (B-4, legacy)");
+  }
+  return value ?? "";
+}
+
 const serviceLabels: Record<ServiceType, Record<Locale, string>> = {
   FRRO_REGISTRATION: { ko: "체류허가", en: "Residence permit" },
   VISA_EXTENSION: { ko: "비자 연장", en: "Visa extension" },

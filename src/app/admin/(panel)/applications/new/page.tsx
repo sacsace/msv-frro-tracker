@@ -4,7 +4,7 @@ import { LinkedRecords } from "@/components/linked-records";
 import { ACTION_PARTIES, REGISTRATION_SERVICE_TYPES } from "@/lib/domain/cases";
 import { formatIsoDate, utcDateToIso } from "@/lib/domain/dates";
 import { getLocale } from "@/lib/locale";
-import { partyLabel, serviceLabel, tx } from "@/lib/i18n";
+import { partyLabel, serviceLabel, tx, visaTypeLabel } from "@/lib/i18n";
 import { getPrisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/session";
 import { saveApplication } from "@/server/actions/application";
@@ -36,7 +36,7 @@ export default async function NewApplicationPage({
           visas={visas.map((visa) => ({
             id: visa.id,
             applicantId: visa.applicantId,
-            label: `${visa.visaType || tx(locale, "비자", "Visa")}${visa.expiresOn ? ` · ${formatIsoDate(utcDateToIso(visa.expiresOn), locale)}` : ""}${visa.isCurrent ? "" : ` · ${tx(locale, "종료", "Ended")}`}`,
+            label: `${visaTypeLabel(locale, visa.visaType) || tx(locale, "비자", "Visa")}${visa.expiresOn ? ` · ${formatIsoDate(utcDateToIso(visa.expiresOn), locale)}` : ""}${visa.isCurrent ? "" : ` · ${tx(locale, "종료", "Ended")}`}`,
           }))}
           defaults={{ companyId: applicant?.companyId ?? "", applicantId: applicant?.id ?? "", visaRecordId: "" }}
         />

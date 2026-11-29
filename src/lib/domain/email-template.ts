@@ -1,3 +1,5 @@
+import { visaTypeLabel } from "@/lib/i18n";
+
 export type TemplateLocale = "ko" | "en";
 export type TemplateKind = "SCHEDULED" | "CATCHUP" | "TEST" | "MANUAL";
 
@@ -73,45 +75,75 @@ export function buildReminderContent(input: ReminderContentInput): ReminderConte
           ? `MSV notifications (${input.msvContactEmail})`
           : "the MSV team";
 
-  const visaLine =
-    input.locale === "ko"
-      ? `비자 종류: ${input.visaType?.trim() || "등록되지 않음"}`
-      : `Visa type: ${input.visaType?.trim() || "Not recorded"}`;
 
-  const paragraphs =
-    input.locale === "ko"
-      ? [
-          "이 메일은 비자 만료일에 대한 사전 안내입니다. 연장 가능 여부나 법정 신청 기한을 자동으로 판단한 내용이 아닙니다.",
-          `회사: ${input.companyName}`,
-          `신청자: ${input.applicantName}`,
-          visaLine,
-          `비자 만료일: ${input.expiresOnLabel}`,
-          remainingLabel("ko", input.daysRemaining),
-          `연장 필요 여부와 준비 사항은 MSV 담당자에게 확인해 주세요. 담당: ${contact}`,
-          `MSV FRRO Tracker: ${input.loginUrl}`,
-          input.kind === "MANUAL" ? "이 메일은 관리자가 수신자와 내용을 확인한 뒤 다시 발송한 안내입니다." : "",
-          input.kind === "CATCHUP" ? "예정된 안내 시점에 발송되지 않아 남은 일수를 기준으로 보완 안내를 드립니다." : "",
-        ]
-      : [
-          "This message is advance notice of a visa expiry date. It does not decide whether an extension is available or state a statutory filing deadline.",
-          `Company: ${input.companyName}`,
-          `Applicant: ${input.applicantName}`,
-          visaLine,
-          `Visa expiry date: ${input.expiresOnLabel}`,
-          remainingLabel("en", input.daysRemaining),
-          `Please confirm with the MSV officer whether an extension is needed and what should be prepared. Contact: ${contact}`,
-          `MSV FRRO Tracker: ${input.loginUrl}`,
-          input.kind === "MANUAL" ? "An administrator reviewed the recipients and content before sending this notice again." : "",
-          input.kind === "CATCHUP"
-            ? "The original reminder date was missed, so this follow-up uses the actual number of days remaining."
-            : "",
-        ];
+  const korean = input.locale === "ko";
+  const visa = visaTypeLabel(input.locale, input.visaType?.trim()) || (korean ? "등록되지 않음" : "Not recorded");
+  const remaining = remainingLabel(input.locale, input.daysRemaining);
+  const labels = korean
+    ? ["회사", "신청자", "비자 종류", "비자 만료일", "남은 기간", "MSV 담당"]
+    : ["Company", "Applicant", "Visa type", "Visa expiry", "Time remaining", "MSV contact"];
+  const values = [input.companyName, input.applicantName, visa, input.expiresOnLabel, remaining, contact];
+  const heading = korean ? "비자 갱신 안내" : "Visa renewal notice";
+  const action = korean ? "신청 현황 확인" : "View application status";
+  const note = korean
+    ? "이 메일은 비자 만료일에 대한 사전 안내입니다. 연장 가능 여부나 법정 신청 기한을 자동으로 판단한 내용이 아닙니다."
+    : "This message is advance notice of a visa expiry date. It does not decide whether an extension is available or state a statutory filing deadline.";
+  const instructions = korean
+    ? "연장이 필요하거나 이미 신청을 진행하셨다면 MSV 담당자에게 알려 주세요. 필요한 서류와 진행 일정을 확인해 드리겠습니다."
+    : "If you need an extension or have already applied, please contact the MSV officer so we can confirm the documents and next steps.";
+  const followup = input.kind === "CATCHUP"
+    ? korean
+      ? "시스템에서 진행 중인 관련 신청이 확인되지 않아 안내드립니다."
+      : "The system shows no related application in progress."
+    : input.kind === "MANUAL"
+      ? korean
+        ? "관리자가 수신자와 내용을 확인한 뒤 다시 발송한 안내입니다."
+        : "An administrator reviewed the recipients and content before sending this notice again."
+      : "";
+  const loginUrl = /^https?:\/\/[^\s]+$/i.test(input.loginUrl) ? input.loginUrl : "";
+  const text = [
+    testPrefix + heading,
+    ...labels.map((label, index) => `${label}: ${values[index]}`),
+    followup,
+    instructions,
+    loginUrl ? `${action}: ${loginUrl}` : "",
+    note,
+    "Minsub Ventures",
+  ].filter(Boolean).join("\n");
 
-  const text = paragraphs.filter(Boolean).join("\n");
-  const html = `<!doctype html><html lang="${input.locale}"><body style="font-family:sans-serif;color:#122033;line-height:1.55">${paragraphs
-    .filter(Boolean)
-    .map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`)
-    .join("")}</body></html>`;
+  const rows = labels.map((label, index) => `
+    <tr>
+      <th scope="row" align="left" width="32%" style="border-bottom:1px solid #d9e2ec;padding:13px 0;color:#52657a;font-size:13px;font-weight:500;vertical-align:top">${escapeHtml(label)}</th>
+      <td style="border-bottom:1px solid #d9e2ec;padding:13px 0 13px 10px;color:#152d45;font-size:15px;vertical-align:top;overflow-wrap:anywhere;${index === 3 || index === 4 ? "font-weight:700" : ""}">${escapeHtml(values[index])}</td>
+    </tr>`).join("");
+  const html = `<!doctype html>
+<html lang="${input.locale}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
+<body style="margin:0;padding:0;background-color:#dce6ec;color:#152d45;font-family:Arial,'Malgun Gothic','Apple SD Gothic Neo',sans-serif;line-height:1.5">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#dce6ec" style="border-collapse:collapse;background-color:#dce6ec">
+    <tr><td align="center" style="padding:28px 12px">
+      <!--[if mso]><table role="presentation" width="600" cellspacing="0" cellpadding="0"><tr><td><![endif]-->
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="max-width:600px;border-collapse:collapse;background-color:#ffffff">
+        <tr><td style="padding:28px 26px 0">
+          <p style="margin:0 0 8px;color:#52657a;font-size:11px;font-weight:700;letter-spacing:1.1px">MSV FRRO Tracker System</p>
+          <h1 style="margin:0 0 16px;color:#152d45;font-size:27px;font-weight:700;line-height:1.25">${escapeHtml(testPrefix + heading)}</h1>
+          <table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border-top:2px solid #152d45">
+            ${rows}
+          </table>
+        </td></tr>
+        <tr><td style="padding:20px 26px 24px;font-size:14px;color:#2f4156">
+          ${followup ? `<p style="margin:0 0 10px">${escapeHtml(followup)}</p>` : ""}
+          <p style="margin:0 0 16px">${escapeHtml(instructions)}</p>
+          ${loginUrl ? `<p style="margin:0 0 18px"><a href="${escapeHtml(loginUrl)}" style="display:inline-block;background-color:#152d45;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:10px 15px;border-radius:4px">${escapeHtml(action)}</a></p>` : ""}
+          <p style="margin:0;color:#52657a;font-size:12px">${escapeHtml(note)}</p>
+        </td></tr>
+        <tr><td style="padding:14px 26px;border-top:1px solid #d9e2ec;color:#52657a;font-size:12px">Minsub Ventures</td></tr>
+      </table>
+      <!--[if mso]></td></tr></table><![endif]-->
+    </td></tr>
+  </table>
+</body>
+</html>`;
 
   return { subject, text, html };
 }

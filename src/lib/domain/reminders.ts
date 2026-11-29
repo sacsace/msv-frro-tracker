@@ -1,4 +1,4 @@
-import { daysBetween, reminderDate } from "@/lib/domain/dates";
+import { daysBetween, kolkataToday, reminderDate } from "@/lib/domain/dates";
 import { resolveRecipients, type Recipient } from "@/lib/domain/recipients";
 
 export const MAX_EMAIL_ATTEMPTS = 5;
@@ -33,7 +33,8 @@ export type ReminderWindow =
         | "notifications_disabled"
         | "no_expiry"
         | "not_yet"
-        | "expired";
+        | "expired"
+        | "in_progress";
       expiresOn: string | null;
       scheduledFor: string | null;
     };
@@ -79,8 +80,8 @@ export function reminderWindow(input: {
   };
 }
 
-export function operationalDedupeKey(visaId: string, expiresOn: string, email: string): string {
-  return `expiry:${visaId}:${expiresOn}:${email.trim().toLowerCase()}`;
+export function operationalDedupeKey(visaId: string, expiresOn: string, email: string, today: string): string {
+  return `expiry:${visaId}:${expiresOn}:${today}:${email.trim().toLowerCase()}`;
 }
 
 export function nextRetryDelayMs(attemptCount: number): number | null {
@@ -96,6 +97,9 @@ export type ExistingOperationalDelivery = {
   attemptCount: number;
   nextRetryAtMs: number | null;
   updatedAtMs: number;
+  createdAtMs?: number;
+  acceptedAtMs?: number;
+  dedupeKey?: string | null;
 };
 
 export type PlanAction =
@@ -132,6 +136,7 @@ export function planVisaReminder(input: {
   msvOwnerEmail: string | null;
   defaultMsvEmail: string | null;
   existing: ExistingOperationalDelivery[];
+  hasActiveRenewal?: boolean;
 }): {
   window: ReminderWindow;
   actions: PlanAction[];
@@ -145,6 +150,14 @@ export function planVisaReminder(input: {
     notificationsEnabled: input.notificationsEnabled,
     expiresOn: input.expiresOn,
   });
+  if (window.phase === "due" && input.hasActiveRenewal) {
+    return {
+      window: { ...window, phase: "inactive", reason: "in_progress" },
+      actions: [],
+      missingCustomerRecipient: false,
+      invalidEmails: [],
+    };
+  }
   const recipients = resolveRecipients({
     companyNotificationsEnabled: input.companyNotificationsEnabled,
     companyEmails: input.companyEmails,
@@ -165,16 +178,26 @@ export function planVisaReminder(input: {
   const relevant = input.existing.filter(
     (delivery) =>
       (delivery.kind === "SCHEDULED" || delivery.kind === "CATCHUP") &&
-      delivery.expiresOn === window.expiresOn,
+      delivery.expiresOn === window.expiresOn &&
+      kolkataToday(new Date(delivery.acceptedAtMs ?? delivery.createdAtMs ?? delivery.updatedAtMs)) === input.today,
   );
-  const byEmail = new Map(relevant.map((delivery) => [delivery.email.toLowerCase(), delivery]));
+  const byEmail = new Map<string, ExistingOperationalDelivery>();
+  for (const delivery of relevant) {
+    const email = delivery.email.toLowerCase();
+    const previous = byEmail.get(email);
+    if (!previous || delivery.state === "ACCEPTED" ||
+      (previous.state !== "ACCEPTED" && delivery.updatedAtMs > previous.updatedAtMs)) {
+      byEmail.set(email, delivery);
+    }
+  }
   const actions: PlanAction[] = [];
   const everyone = [...recipients.customers, ...recipients.msv];
 
   for (const recipient of everyone) {
     const key = recipient.email.toLowerCase();
-    const dedupeKey = operationalDedupeKey(input.visaId, window.expiresOn, recipient.email);
     const existing = byEmail.get(key);
+    const dedupeKey = (existing?.state !== "CANCELLED" ? existing?.dedupeKey : null) ??
+      operationalDedupeKey(input.visaId, window.expiresOn, recipient.email, input.today);
     if (!existing || existing.state === "CANCELLED") {
       actions.push({ type: "create", recipient, kind: window.kind, dedupeKey });
       continue;

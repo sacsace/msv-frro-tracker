@@ -144,7 +144,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <p className="panel p-8 text-center text-muted">{tx(locale, "표시할 신청 건이 없습니다.", "There are no cases to show.")}</p>
       ) : (
         <div className="panel overflow-x-auto" role="region" aria-label={tx(locale, "신청 현황 목록", "Case progress list")} tabIndex={0}>
-          <table className="data-table min-w-[48rem] text-sm [&_td]:px-4 [&_td]:py-3 [&_td]:align-middle [&_th]:px-4 [&_th]:py-3">
+          <table className="data-table min-w-[48rem] text-sm [&_td]:px-4 [&_td]:py-3 [&_th]:px-4 [&_th]:py-3">
             <thead>
               <tr>
                 <th scope="col">{tx(locale, "순번", "No.")}</th>

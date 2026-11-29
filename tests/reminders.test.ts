@@ -110,7 +110,7 @@ describe("reminder delivery plan", () => {
     expect(isCompletedCase({ stage: "COMPLETED", status: "ON_TRACK" })).toBe(true);
   });
 
-  it("does not send a second operational notice for the same visa and expiry", () => {
+  it("does not send a second notice for the same visa, recipient, and India date", () => {
     const first = planVisaReminder(base);
     const created = first.actions.flatMap((action) =>
       action.type === "create"
@@ -127,6 +127,36 @@ describe("reminder delivery plan", () => {
     );
     const second = planVisaReminder({ ...base, existing: created });
     expect(second.actions.every((action) => action.type === "skip")).toBe(true);
+  });
+
+  it("plans new notices for the next India date even after a prior delivery", () => {
+    const first = planVisaReminder(base);
+    const sent = Date.parse("2026-04-01T18:20:00Z");
+    const second = planVisaReminder({
+      ...base,
+      today: "2026-04-02",
+      nowMs: Date.parse("2026-04-01T18:40:00Z"),
+      existing: first.actions.flatMap((action) => action.type === "create" ? [{
+        email: action.recipient.email,
+        state: "ACCEPTED" as const,
+        expiresOn: base.expiresOn,
+        kind: action.kind,
+        dedupeKey: action.dedupeKey,
+        attemptCount: 1,
+        nextRetryAtMs: null,
+        acceptedAtMs: sent,
+        updatedAtMs: sent,
+      }] : []),
+    });
+    expect(second.actions).toHaveLength(2);
+    expect(second.actions.every((action) => action.type === "create" && action.dedupeKey.includes(":2026-04-02:"))).toBe(true);
+  });
+
+  it("suppresses scheduled notices while a related application is in progress", () => {
+    expect(planVisaReminder({ ...base, hasActiveRenewal: true })).toMatchObject({
+      window: { phase: "inactive", reason: "in_progress" },
+      actions: [],
+    });
   });
 
   it("retries a failed recipient without sending another accepted recipient", () => {

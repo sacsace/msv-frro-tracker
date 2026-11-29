@@ -1,7 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { randomUUID } from "node:crypto";
 import { buildReminderContent } from "@/lib/domain/email-template";
-import { dateToUtcNoon, daysBetween, formatIsoDate, kolkataToday, utcDateToIso } from "@/lib/domain/dates";
+import { dateToUtcNoon, daysBetween, formatIsoDate, kolkataLocalToUtc, kolkataToday, utcDateToIso } from "@/lib/domain/dates";
 import {
   nextRetryDelayMs,
   planVisaReminder,
@@ -11,9 +11,21 @@ import {
   type OperationalKind,
 } from "@/lib/domain/reminders";
 import { appUrl, defaultMsvEmail, emailRuntime } from "@/lib/env";
+import { readMailSettings } from "@/lib/mail-settings";
 import { sendEmail } from "@/lib/email";
 import { getPrisma } from "@/lib/prisma";
 import { randomToken } from "@/lib/tokens";
+
+const activeRenewal: Prisma.ApplicationWhereInput = {
+  isArchived: false,
+  serviceType: { in: ["FRRO_REGISTRATION", "VISA_EXTENSION", "VISA_CONVERSION"] },
+  stage: { not: "COMPLETED" },
+  status: { notIn: ["REJECTED", "CANCELLED"] },
+};
+
+function matchesVisa(visaId: string, applications: { visaRecordId: string | null }[]) {
+  return applications.some(({ visaRecordId }) => !visaRecordId || visaRecordId === visaId);
+}
 
 type DeliveryResult = "accepted" | "previewed" | "failed" | "uncertain" | "blocked" | "skipped";
 
@@ -61,23 +73,24 @@ export async function cancelUnsentForVisa(visaId: string | string[], db: Pick<Pr
   });
 }
 
-async function cancelStaleDeliveries(): Promise<void> {
+async function cancelStaleDeliveries(now: Date): Promise<void> {
   const prisma = getPrisma();
   const open = await prisma.emailDelivery.findMany({
     where: {
       kind: { in: ["SCHEDULED", "CATCHUP"] },
       state: { in: ["PENDING", "FAILED", "PREVIEWED", "SENDING"] },
     },
-    select: { id: true, state: true, expiresOn: true, updatedAt: true, visaRecordId: true },
+    select: { id: true, state: true, expiresOn: true, createdAt: true, updatedAt: true, visaRecordId: true },
   });
   if (open.length === 0) return;
   const visas = await prisma.visaRecord.findMany({
     where: { id: { in: [...new Set(open.map((delivery) => delivery.visaRecordId))] } },
-    include: { applicant: { include: { company: { select: { isActive: true } } } } },
+    include: { applicant: { include: { company: { select: { isActive: true, deletedAt: true } }, applications: { where: activeRenewal, select: { visaRecordId: true } } } } },
   });
   const byId = new Map(visas.map((visa) => [visa.id, visa]));
   const cancelIds: string[] = [];
   const uncertainIds: string[] = [];
+  const today = kolkataToday(now);
   for (const delivery of open) {
     const visa = byId.get(delivery.visaRecordId);
     const cancel = shouldCancelUnsent({
@@ -85,17 +98,22 @@ async function cancelStaleDeliveries(): Promise<void> {
       currentExpiresOn: visa?.expiresOn ? utcDateToIso(visa.expiresOn) : null,
       isCurrent: visa?.isCurrent ?? false,
       notificationsEnabled: visa?.notificationsEnabled ?? false,
-      companyActive: visa?.applicant.deletedAt === null && visa.applicant.company.isActive,
+      companyActive: visa?.applicant.deletedAt === null && visa.applicant.company.deletedAt === null && visa.applicant.company.isActive,
     });
-    if (cancel && delivery.state !== "SENDING") cancelIds.push(delivery.id);
-    if (!cancel && delivery.state === "SENDING" && Date.now() - delivery.updatedAt.getTime() >= STALE_SENDING_MS) {
+    const obsolete = cancel || Boolean(visa && matchesVisa(visa.id, visa.applicant.applications)) || kolkataToday(delivery.createdAt) !== today;
+    if (obsolete && delivery.state !== "SENDING") cancelIds.push(delivery.id);
+    if (delivery.state === "SENDING" && now.getTime() - delivery.updatedAt.getTime() >= STALE_SENDING_MS) {
       uncertainIds.push(delivery.id);
     }
   }
   if (cancelIds.length > 0) {
     await prisma.emailDelivery.updateMany({
-      where: { id: { in: cancelIds } },
+      where: { id: { in: cancelIds }, state: { in: ["PENDING", "FAILED", "PREVIEWED"] } },
       data: { state: "CANCELLED", dedupeKey: null, nextRetryAt: null },
+    });
+    await prisma.notificationJob.updateMany({
+      where: { deliveries: { some: { id: { in: cancelIds } }, none: { state: { not: "CANCELLED" } } } },
+      data: { state: "CANCELLED" },
     });
   }
   if (uncertainIds.length > 0) {
@@ -117,6 +135,7 @@ async function loadVisa(visaId: string) {
       applicant: {
         include: {
           company: { include: { contacts: true } },
+          applications: { where: activeRenewal, select: { visaRecordId: true } },
           msvOwner: { select: { id: true, name: true, email: true, isActive: true } },
         },
       },
@@ -131,7 +150,7 @@ async function ensureJob(input: {
   kind: OperationalKind;
 }) {
   const prisma = getPrisma();
-  const operationalKey = `${input.visaId}|${input.expiresOn}|${input.kind}`;
+  const operationalKey = `${input.visaId}|${input.expiresOn}|${input.scheduledFor}`;
   const existing = await prisma.notificationJob.findUnique({ where: { operationalKey } });
   if (existing) return existing;
   try {
@@ -169,6 +188,8 @@ export async function deliverReminder(input: {
   const expiresOn = utcDateToIso(visa.expiresOn);
   const today = kolkataToday(now);
   const daysRemaining = daysBetween(today, expiresOn);
+  const operational = input.kind === "SCHEDULED" || input.kind === "CATCHUP";
+  if (operational && input.recipientRole === "CUSTOMER" && !visa.applicant.company.notificationsEnabled) return "skipped";
   if ((input.kind === "SCHEDULED" || input.kind === "CATCHUP") && daysRemaining < 0) {
     if (input.existingDeliveryId) {
       await prisma.emailDelivery.update({
@@ -180,7 +201,7 @@ export async function deliverReminder(input: {
   }
   if (
     (input.kind === "SCHEDULED" || input.kind === "CATCHUP") &&
-    (!visa.isCurrent || !visa.notificationsEnabled || !visa.applicant.company.isActive)
+    (!visa.isCurrent || !visa.notificationsEnabled || !visa.applicant.company.isActive || matchesVisa(visa.id, visa.applicant.applications))
   ) {
     return "skipped";
   }
@@ -216,7 +237,7 @@ export async function deliverReminder(input: {
 
   if (deliveryId) {
     const current = await prisma.emailDelivery.findUnique({ where: { id: deliveryId } });
-    if (!current) return "skipped";
+    if (!current || (operational && kolkataToday(current.createdAt) !== today)) return "skipped";
     if (current.state === "ACCEPTED" || current.state === "UNCERTAIN") return "skipped";
     attemptCount = current.attemptCount + 1;
     idempotencyKey = input.dedupeKey
@@ -265,7 +286,17 @@ export async function deliverReminder(input: {
     }
   }
 
-  const activeApplicant = await prisma.applicant.count({ where: { id: visa.applicantId, deletedAt: null, company: { deletedAt: null } } });
+  const activeApplicant = await prisma.applicant.count({
+    where: {
+      id: visa.applicantId,
+      deletedAt: null,
+      company: { deletedAt: null, ...(operational ? { isActive: true } : {}) },
+      ...(operational ? {
+        applications: { none: { ...activeRenewal, OR: [{ visaRecordId: null }, { visaRecordId: visa.id }] } },
+        visas: { some: { id: visa.id, isCurrent: true, notificationsEnabled: true, expiresOn: visa.expiresOn } },
+      } : {}),
+    },
+  });
   if (!activeApplicant) {
     await prisma.emailDelivery.updateMany({
       where: { id: deliveryId, state: "SENDING" },
@@ -349,7 +380,7 @@ export async function runVisaReminders(now = new Date()): Promise<ReminderRunRep
   if (!locked) return report;
 
   try {
-    await cancelStaleDeliveries();
+    await cancelStaleDeliveries(now);
     const prisma = getPrisma();
     const visas = await prisma.visaRecord.findMany({
       where: { isCurrent: true, applicant: { deletedAt: null, company: { deletedAt: null } } },
@@ -357,22 +388,29 @@ export async function runVisaReminders(now = new Date()): Promise<ReminderRunRep
         applicant: {
           include: {
             company: { include: { contacts: true } },
+            applications: { where: activeRenewal, select: { visaRecordId: true } },
             msvOwner: { select: { email: true, isActive: true } },
           },
         },
       },
     });
     const today = kolkataToday(now);
-    const runtime = emailRuntime();
+    const dayStart = kolkataLocalToUtc(`${today}T00:00`);
+    const settings = await readMailSettings();
+    const previewMode = settings ? !settings.live : emailRuntime().mode === "preview";
     for (const visa of visas) {
       const existing = await prisma.emailDelivery.findMany({
-        where: { visaRecordId: visa.id, kind: { in: ["SCHEDULED", "CATCHUP"] } },
+        where: {
+          visaRecordId: visa.id, kind: { in: ["SCHEDULED", "CATCHUP"] },
+          OR: [{ createdAt: { gte: dayStart } }, { acceptedAt: { gte: dayStart } }],
+        },
       });
       const plan = planVisaReminder({
         visaId: visa.id,
         today,
         nowMs: now.getTime(),
-        previewMode: runtime.mode === "preview",
+        previewMode,
+        hasActiveRenewal: matchesVisa(visa.id, visa.applicant.applications),
         companyActive: visa.applicant.company.isActive,
         companyNotificationsEnabled: visa.applicant.company.notificationsEnabled,
         isCurrent: visa.isCurrent,
@@ -392,6 +430,9 @@ export async function runVisaReminders(now = new Date()): Promise<ReminderRunRep
           attemptCount: delivery.attemptCount,
           nextRetryAtMs: delivery.nextRetryAt?.getTime() ?? null,
           updatedAtMs: delivery.updatedAt.getTime(),
+          createdAtMs: delivery.createdAt.getTime(),
+          acceptedAtMs: delivery.acceptedAt?.getTime(),
+          dedupeKey: delivery.dedupeKey,
         })),
       });
       if (plan.window.phase !== "due") continue;
@@ -400,7 +441,7 @@ export async function runVisaReminders(now = new Date()): Promise<ReminderRunRep
       const job = await ensureJob({
         visaId: visa.id,
         expiresOn: plan.window.expiresOn,
-        scheduledFor: plan.window.scheduledFor,
+        scheduledFor: today,
         kind: plan.window.kind,
       });
       let sawFailure = false;
@@ -484,6 +525,7 @@ export async function runVisaReminders(now = new Date()): Promise<ReminderRunRep
         where: {
           visaRecordId: visa.id,
           jobId: null,
+          createdAt: { gte: dayStart },
           kind: { in: ["SCHEDULED", "CATCHUP"] },
           expiresOn: dateToUtcNoon(plan.window.expiresOn),
           state: { not: "CANCELLED" },

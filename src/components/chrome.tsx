@@ -3,7 +3,7 @@ import { tx, type Locale } from "@/lib/i18n";
 
 export function LocaleSwitch({ locale }: { locale: Locale }) {
   return (
-    <div className="flex rounded-full border border-line bg-white p-1 text-sm">
+    <div className="flex rounded-full border border-line bg-white p-1 text-[0.8125rem]">
       {(["ko", "en"] as const).map((value) => (
         <form key={value} action={setLocale}>
           <input type="hidden" name="locale" value={value} />
@@ -23,7 +23,9 @@ export function LocaleSwitch({ locale }: { locale: Locale }) {
 export function SiteFooter() {
   return (
     <footer className="site-footer">
-      <p className="site-footer-company">Minsub Ventures Private Limited</p>
+      <p className="site-footer-company">
+        Developed by <a className="font-bold hover:underline focus-visible:underline" href="https://www.msventures.in/">Minsub Ventures</a>
+      </p>
     </footer>
   );
 }
