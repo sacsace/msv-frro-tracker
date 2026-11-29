@@ -46,7 +46,7 @@ npm run db:seed
 npm run dev
 ```
 
-기본 root 계정은 아이디 `root`, 비밀번호 `admin123`입니다. root만 `/admin/admins`에서 관리자 아이디를 발급할 수 있습니다. 운영 환경에서는 첫 로그인 후 root 비밀번호를 바꾸세요.
+로컬 개발용 초기 ROOT 계정은 아이디 `root`, 비밀번호 `admin123`입니다. ROOT만 `/admin/admins`에서 관리자 아이디를 발급할 수 있습니다. Railway에서는 12자 이상의 별도 `ROOT_INITIAL_PASSWORD`를 설정한 상태로 `npm run admin:ensure-root`를 한 번 실행합니다. 이 명령은 기존 ROOT 비밀번호를 변경하지 않습니다.
 
 데모 시드는 `SEED_CONFIRM=local`일 때만 동작하며 운영 환경에서 실행하면 중단됩니다. 관리자를 먼저 만들면 샘플 서류와 내부 메모도 함께 만들어집니다. 비활성 회사는 고객 로그인 목록에 나오지 않습니다.
 
@@ -71,3 +71,5 @@ npm test
 ## 보안 메모
 
 비밀번호는 scrypt로 해시합니다. 세션 토큰은 원문이 아니라 `SESSION_SECRET`을 포함한 해시만 저장합니다. 쿠키는 HttpOnly, SameSite=Lax이며 운영 환경에서는 Secure입니다. 변경 요청은 CSRF 토큰과 Next.js의 Origin 검사를 함께 사용합니다. 고객 조회는 세션의 회사 ID로 다시 제한하며, 내부 메모와 비공개 서류 메타데이터는 고객 쿼리에서 제외합니다.
+
+Railway 운영에서 ROOT와 회사 한 곳을 초기화하려면 운영 앱 서비스에 `INITIAL_COMPANY_NAME`과 서로 다른 `ROOT_INITIAL_PASSWORD`, `INITIAL_COMPANY_PASSWORD`를 설정하고, DB 마이그레이션 이후 `npm run admin:bootstrap-production`을 실행합니다. 이 명령은 신청자나 데모 데이터를 생성하지 않습니다. 기존 계정의 비밀번호 및 기존 회사 설정을 보존합니다. 성공 후 초기화용 비밀번호 변수는 제거합니다.

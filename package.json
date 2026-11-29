@@ -12,6 +12,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "admin:create": "tsx src/scripts/create-admin.ts",
     "admin:ensure-root": "tsx src/scripts/ensure-root.ts",
+    "admin:bootstrap-production": "tsx src/scripts/bootstrap-production.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

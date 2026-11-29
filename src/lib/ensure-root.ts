@@ -1,36 +1,38 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { hashPassword } from "@/lib/password";
 import { getPrisma } from "@/lib/prisma";
 
 const ROOT_LOGIN_ID = "root";
-const ROOT_PASSWORD = "admin123";
-const ROOT_NAME = "Root";
+const LOCAL_ROOT_PASSWORD = "admin123";
 
-/** Ensures the bootstrap root account exists with the configured defaults. */
-export async function ensureRootAdmin(): Promise<void> {
-  const prisma = getPrisma();
-  const passwordHash = await hashPassword(ROOT_PASSWORD);
-  const existing = await prisma.adminUser.findUnique({ where: { loginId: ROOT_LOGIN_ID } });
+export async function ensureRootAdmin(prisma: Pick<Prisma.TransactionClient, "adminUser"> = getPrisma()): Promise<void> {
+  const where = { loginId: ROOT_LOGIN_ID };
+  const select = { role: true, isActive: true } as const;
+  const existing = await prisma.adminUser.findUnique({ where, select });
   if (existing) {
-    await prisma.adminUser.update({
-      where: { id: existing.id },
-      data: {
-        name: ROOT_NAME,
-        role: "ROOT",
-        isActive: true,
-        passwordHash,
-        email: existing.email ?? "root@msv.local",
-      },
-    });
+    if (existing.role !== "ROOT" || !existing.isActive) throw new Error("The root login ID belongs to an inactive or non-root account");
     return;
   }
-  await prisma.adminUser.create({
-    data: {
+
+  const deployed = process.env.NODE_ENV === "production" || Boolean(process.env.RAILWAY_ENVIRONMENT_ID);
+  const password = process.env.ROOT_INITIAL_PASSWORD || (deployed ? "" : LOCAL_ROOT_PASSWORD);
+  if (deployed && (password.trim().length < 12 || password === LOCAL_ROOT_PASSWORD)) {
+    throw new Error("Set ROOT_INITIAL_PASSWORD to a non-default password of at least 12 characters before initializing root");
+  }
+
+  const account = await prisma.adminUser.upsert({
+    where,
+    update: {},
+    create: {
       loginId: ROOT_LOGIN_ID,
-      email: "root@msv.local",
-      name: ROOT_NAME,
+      name: "Root",
       role: "ROOT",
       isActive: true,
-      passwordHash,
+      passwordHash: await hashPassword(password),
     },
+    select,
   });
+  if (account.role !== "ROOT" || !account.isActive) {
+    throw new Error("The root login ID belongs to an inactive or non-root account");
+  }
 }
