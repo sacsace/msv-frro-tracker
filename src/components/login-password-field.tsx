@@ -8,12 +8,12 @@ export function LoginPasswordField({ locale }: { locale: Locale }) {
   const [visible, setVisible] = useState(false);
 
   return (
-    <div className="field">
+    <div className="field login-password-field">
       <label htmlFor={inputId}>{tx(locale, "비밀번호", "Password")}</label>
-      <div className="flex items-stretch gap-2">
+      <div className="login-password-control">
         <input
           id={inputId}
-          className="control min-w-0"
+          className="control"
           name="password"
           type={visible ? "text" : "password"}
           autoComplete="current-password"
@@ -22,12 +22,16 @@ export function LoginPasswordField({ locale }: { locale: Locale }) {
         />
         <button
           type="button"
-          className="btn btn-secondary shrink-0"
+          className="login-password-toggle"
           aria-controls={inputId}
           aria-label={visible ? tx(locale, "비밀번호 숨기기", "Hide password") : tx(locale, "비밀번호 보기", "Show password")}
           onClick={() => setVisible((shown) => !shown)}
         >
-          {visible ? tx(locale, "숨기기", "Hide") : tx(locale, "보기", "Show")}
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z" />
+            <circle cx="12" cy="12" r="2.5" />
+            {visible && <path d="m3 3 18 18" />}
+          </svg>
         </button>
       </div>
     </div>
