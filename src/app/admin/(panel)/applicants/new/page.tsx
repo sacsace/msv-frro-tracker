@@ -10,9 +10,8 @@ import { saveApplicant } from "@/server/actions/people";
 export const instant = false;
 
 export default async function NewApplicantPage() {
-  const [locale, session, companies, admins] = await Promise.all([
-    getLocale(),
-    requireAdmin(),
+  const [locale, session] = await Promise.all([getLocale(), requireAdmin()]);
+  const [companies, admins] = await Promise.all([
     getPrisma().company.findMany({ orderBy: { publicName: "asc" }, select: { id: true, publicName: true } }),
     getPrisma().adminUser.findMany({ where: { isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);

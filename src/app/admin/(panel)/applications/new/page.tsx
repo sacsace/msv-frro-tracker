@@ -12,9 +12,8 @@ import { saveApplication } from "@/server/actions/application";
 export const instant = false;
 
 export default async function NewApplicationPage() {
-  const [locale, session, companies, applicants, visas, admins] = await Promise.all([
-    getLocale(),
-    requireAdmin(),
+  const [locale, session] = await Promise.all([getLocale(), requireAdmin()]);
+  const [companies, applicants, visas, admins] = await Promise.all([
     getPrisma().company.findMany({ orderBy: { publicName: "asc" }, select: { id: true, publicName: true } }),
     getPrisma().applicant.findMany({ orderBy: { fullName: "asc" }, select: { id: true, companyId: true, fullName: true } }),
     getPrisma().visaRecord.findMany({ orderBy: { createdAt: "desc" }, select: { id: true, applicantId: true, visaType: true, expiresOn: true, isCurrent: true } }),
