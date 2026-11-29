@@ -15,7 +15,7 @@ export async function GET(request: Request, context: { params: Promise<{ version
   const { versionId } = await context.params;
   const version = await getPrisma().documentVersion.findUnique({
     where: { id: versionId },
-    include: { document: { include: { application: { select: { companyId: true, isVisibleToCustomer: true, isArchived: true } } } } },
+    include: { document: { include: { application: { select: { companyId: true, isVisibleToCustomer: true, isArchived: true, applicant: { select: { deletedAt: true } } } } } } },
   });
   if (!version) return new Response("Not found", { status: 404 });
 
@@ -28,7 +28,7 @@ export async function GET(request: Request, context: { params: Promise<{ version
           sessionCompanyId: customer.companyId,
           companyId: version.document.application.companyId,
           applicationVisible: version.document.application.isVisibleToCustomer,
-          applicationArchived: version.document.application.isArchived,
+          applicationArchived: version.document.application.isArchived || version.document.application.applicant.deletedAt !== null,
           versionVisible: version.isCustomerVisible,
         })
       : false;

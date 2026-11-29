@@ -9,8 +9,8 @@ import { redirect } from "next/navigation";
 
 export const instant = false;
 
-export default async function HomePage() {
-  const locale = await getLocale();
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ password?: string }> }) {
+  const [locale, query] = await Promise.all([getLocale(), searchParams]);
   const session = await getCustomerSession().catch(() => null);
   if (session) redirect("/dashboard");
 
@@ -34,10 +34,13 @@ export default async function HomePage() {
       <p className="login-lead">
         {tx(
           locale,
-          "회사명을 선택하고 회사에 지정된 비밀번호를 입력하면 공개된 신청 현황을 확인할 수 있습니다.",
-          "Choose your company and enter the password assigned to it to view published case progress.",
+          "회사명을 검색해 선택한 뒤 공용 비밀번호를 입력하세요.",
+          "Search for your company, select it, and enter its shared password.",
         )}
       </p>
+      {query.password === "changed" && (
+        <p role="status" className="text-sm">{tx(locale, "비밀번호를 변경했습니다. 새 비밀번호로 로그인해 주세요.", "Password changed. Sign in with your new password.")}</p>
+      )}
       {unavailable ? (
         <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-900">
           {tx(locale, "서비스 설정 또는 데이터베이스 연결을 확인해 주세요.", "Check the service configuration or database connection.")}

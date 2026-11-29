@@ -27,7 +27,7 @@ export function StatusQuickUpdate({
       <input type="hidden" name="returnTo" value={returnTo} />
       <label className="field field-compact">
         <span className="sr-only">{tx(locale, "진행 단계", "Stage")}</span>
-        <select className="control control-compact" name="stage" defaultValue={stage} aria-label={tx(locale, "진행 단계", "Stage")}>
+        <select className="control control-compact" name="stage" defaultValue={stage} aria-label={tx(locale, "진행 단계", "Stage")} suppressHydrationWarning>
           {PROGRESS_STAGES.map((value) => (
             <option key={value} value={value}>{stageLabel(locale, value)}</option>
           ))}
@@ -35,7 +35,7 @@ export function StatusQuickUpdate({
       </label>
       <label className="field field-compact">
         <span className="sr-only">{tx(locale, "상태", "Status")}</span>
-        <select className="control control-compact" name="status" defaultValue={status} aria-label={tx(locale, "상태", "Status")}>
+        <select className="control control-compact" name="status" defaultValue={status} aria-label={tx(locale, "상태", "Status")} suppressHydrationWarning>
           {CASE_STATUSES.map((value) => (
             <option key={value} value={value}>{statusLabel(locale, value)}</option>
           ))}
@@ -46,6 +46,7 @@ export function StatusQuickUpdate({
         <input
           className="control control-compact"
           name="note"
+          suppressHydrationWarning
           placeholder={tx(locale, "변경 메모(선택)", "Change note (optional)")}
         />
       </label>

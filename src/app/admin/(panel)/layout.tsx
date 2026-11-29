@@ -14,7 +14,7 @@ export default async function AdminPanelLayout({ children }: { children: React.R
       <header className="admin-topbar">
         <div className="admin-topbar-row">
           <div className="admin-topbar-brand">
-            <p className="text-base font-bold text-navy">MSV FRRO Tracker</p>
+            <p className="text-base font-bold text-navy">MSV FRRO Tracker System</p>
             <p className="text-xs text-muted">{tx(locale, "관리자", "Administrator")} · {session.adminName}</p>
           </div>
           <div className="admin-topbar-actions">

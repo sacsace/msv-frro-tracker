@@ -14,9 +14,9 @@ export const instant = false;
 export default async function NewApplicationPage() {
   const [locale, session] = await Promise.all([getLocale(), requireAdmin()]);
   const [companies, applicants, visas, admins] = await Promise.all([
-    getPrisma().company.findMany({ orderBy: { publicName: "asc" }, select: { id: true, publicName: true } }),
-    getPrisma().applicant.findMany({ orderBy: { fullName: "asc" }, select: { id: true, companyId: true, fullName: true } }),
-    getPrisma().visaRecord.findMany({ orderBy: { createdAt: "desc" }, select: { id: true, applicantId: true, visaType: true, expiresOn: true, isCurrent: true } }),
+    getPrisma().company.findMany({ where: { deletedAt: null }, orderBy: { publicName: "asc" }, select: { id: true, publicName: true } }),
+    getPrisma().applicant.findMany({ where: { deletedAt: null, company: { deletedAt: null } }, orderBy: { fullName: "asc" }, select: { id: true, companyId: true, fullName: true } }),
+    getPrisma().visaRecord.findMany({ where: { applicant: { deletedAt: null, company: { deletedAt: null } } }, orderBy: { createdAt: "desc" }, select: { id: true, applicantId: true, visaType: true, expiresOn: true, isCurrent: true } }),
     getPrisma().adminUser.findMany({ where: { isActive: true, role: "ADMIN" }, select: { id: true, name: true } }),
   ]);
   return (

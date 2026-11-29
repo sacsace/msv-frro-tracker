@@ -42,20 +42,25 @@ function cookieOptions(maxAge: number) {
   };
 }
 
-export async function createCustomerSession(companyId: string): Promise<void> {
+export async function createCustomerSession(companyId: string, verifiedPasswordHash: string): Promise<void> {
   const token = randomToken();
   const csrfToken = randomToken();
   const [headerStore, nowMs] = await Promise.all([headers(), requestNowMs()]);
-  await getPrisma().session.create({
-    data: {
-      tokenHash: hashSessionToken(sessionSecret(), token),
-      csrfToken,
-      kind: "CUSTOMER",
-      companyId,
-      expiresAt: new Date(nowMs + CUSTOMER_TTL_SECONDS * 1000),
-      userAgent: headerStore.get("user-agent")?.slice(0, 300) ?? null,
-      ipAddress: headerStore.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
-    },
+  await getPrisma().$transaction(async (db) => {
+    // Serialize session creation with company password updates.
+    const [company] = await db.$queryRaw<{ id: string }[]>`SELECT id FROM "Company" WHERE id = ${companyId} AND "passwordHash" = ${verifiedPasswordHash} AND "isActive" FOR UPDATE`;
+    if (!company) throw new Error("Company credentials changed during sign-in");
+    await db.session.create({
+      data: {
+        tokenHash: hashSessionToken(sessionSecret(), token),
+        csrfToken,
+        kind: "CUSTOMER",
+        companyId,
+        expiresAt: new Date(nowMs + CUSTOMER_TTL_SECONDS * 1000),
+        userAgent: headerStore.get("user-agent")?.slice(0, 300) ?? null,
+        ipAddress: headerStore.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+      },
+    });
   });
   const jar = await cookies();
   jar.set(CUSTOMER_COOKIE, token, cookieOptions(CUSTOMER_TTL_SECONDS));

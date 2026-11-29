@@ -33,7 +33,9 @@ export function Notice({ locale, code }: { locale: Locale; code?: string }) {
   const message =
     code === "test"
       ? tx(locale, "테스트 발송을 처리했습니다. 테스트는 정기 알림 완료로 기록되지 않습니다.", "The test was processed. A test does not complete the scheduled notice.")
-      : tx(locale, "저장했습니다.", "Saved.");
+      : code === "deleted"
+        ? tx(locale, "삭제했습니다.", "Deleted.")
+        : tx(locale, "저장했습니다.", "Saved.");
   return <p role="status" className="rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-900">{message}</p>;
 }
 

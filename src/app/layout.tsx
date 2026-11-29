@@ -4,7 +4,7 @@ import "./globals.css";
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "MSV FRRO Tracker",
+  title: "MSV FRRO Tracker System",
   description: "MSV client service for checking FRRO case progress.",
   robots: { index: false, follow: false, nocache: true },
 };

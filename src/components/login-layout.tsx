@@ -6,7 +6,7 @@ export function LoginLayout({ locale, children }: { locale: Locale; children: Re
   return (
     <div className="login-shell" lang={locale}>
       <header className="login-bar">
-        <span className="login-wordmark">MSV FRRO Tracker</span>
+        <span className="login-wordmark">MSV FRRO Tracker System</span>
         <LocaleSwitch locale={locale} />
       </header>
       <main className="login-stage">

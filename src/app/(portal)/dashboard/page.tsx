@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { ExpiryBadge, StatusBadge } from "@/components/badges";
-import { isCustomerAction, PROGRESS_STAGES, SERVICE_TYPES, summarizeCases } from "@/lib/domain/cases";
+import { isCompletedCase, isCustomerAction, PROGRESS_STAGES, SERVICE_TYPES, summarizeCases } from "@/lib/domain/cases";
 import { formatIsoDate, formatKolkataDateTime, kolkataToday, utcDateToIso } from "@/lib/domain/dates";
 import { getLocale } from "@/lib/locale";
 import { partyLabel, serviceLabel, stageLabel, tx } from "@/lib/i18n";
 import { getPrisma } from "@/lib/prisma";
 import { requestNow } from "@/lib/request-time";
 import { requireCustomer } from "@/lib/session";
+import { CaseListRow } from "./case-list-row";
 
 export const instant = false;
 
@@ -22,12 +23,22 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const serviceType = one(query.serviceType);
   const stage = one(query.stage);
   const action = one(query.action);
+  const sortOptions = [
+    ["updated-desc", tx(locale, "최근 업데이트순", "Recently updated")],
+    ["updated-asc", tx(locale, "오래된 업데이트순", "Oldest update")],
+    ["name-asc", tx(locale, "이름 오름차순", "Name ascending")],
+    ["name-desc", tx(locale, "이름 내림차순", "Name descending")],
+    ["expiry-asc", tx(locale, "비자 만료일 빠른순", "Earliest visa expiry")],
+    ["stage-asc", tx(locale, "진행 단계순", "Progress stage")],
+  ] as const;
+  const sort = sortOptions.find(([value]) => value === one(query.sort))?.[0] ?? "updated-desc";
   const today = kolkataToday(now);
   const records = await getPrisma().application.findMany({
     where: {
       companyId: session.companyId,
       isVisibleToCustomer: true,
       isArchived: false,
+      applicant: { deletedAt: null },
     },
     select: {
       id: true,
@@ -41,23 +52,45 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       applicant: { select: { fullName: true } },
       visa: { select: { expiresOn: true } },
     },
-    orderBy: { updatedAt: "desc" },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
   const summary = summarizeCases(records);
+  const hasFilters = Boolean(name || serviceType || stage || action);
   const needle = name.toLowerCase();
-  const applications = records.filter((item) => {
+  const numbered = records.map((item, index) => ({ ...item, sequence: index + 1 }));
+  const applications = numbered.filter((item) => {
     if (serviceType && item.serviceType !== serviceType) return false;
     if (stage && item.stage !== stage) return false;
     if (action === "yes" && !isCustomerAction(item.status)) return false;
     if (action === "no" && isCustomerAction(item.status)) return false;
     if (needle && !item.applicant.fullName.toLowerCase().includes(needle)) return false;
     return true;
+  }).sort((left, right) => {
+    const nameOrder = left.applicant.fullName.localeCompare(right.applicant.fullName, locale);
+    const newestFirst = right.updatedAt.getTime() - left.updatedAt.getTime();
+    switch (sort) {
+      case "updated-asc":
+        return -newestFirst || nameOrder;
+      case "name-asc":
+        return nameOrder || newestFirst;
+      case "name-desc":
+        return -nameOrder || newestFirst;
+      case "expiry-asc": {
+        const leftExpiry = left.visa?.expiresOn?.getTime() ?? Number.MAX_SAFE_INTEGER;
+        const rightExpiry = right.visa?.expiresOn?.getTime() ?? Number.MAX_SAFE_INTEGER;
+        return leftExpiry - rightExpiry || newestFirst || nameOrder;
+      }
+      case "stage-asc":
+        return PROGRESS_STAGES.indexOf(left.stage) - PROGRESS_STAGES.indexOf(right.stage) || newestFirst || nameOrder;
+      default:
+        return newestFirst || nameOrder;
+    }
   });
 
   return (
     <div className="grid gap-5">
       <h1 className="text-2xl font-bold text-navy">{tx(locale, "신청 현황", "Case progress")}</h1>
-      <section className="grid gap-3 sm:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           [tx(locale, "전체 신청 건", "All cases"), summary.total],
           [tx(locale, "진행 중", "In progress"), summary.inProgress],
@@ -66,12 +99,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         ].map(([label, value]) => (
           <article key={String(label)} className="panel p-4">
             <p className="text-sm text-muted">{label}</p>
-            <p className="text-3xl font-bold text-navy">{value}</p>
+            <p className="text-2xl font-bold tabular-nums text-navy sm:text-3xl">{value}</p>
           </article>
         ))}
       </section>
-      <form className="panel grid gap-3 p-4 md:grid-cols-4" method="get">
-        <label className="field"><span>{tx(locale, "신청자 이름", "Applicant")}</span><input className="control" name="name" defaultValue={name} /></label>
+      <form className="panel grid items-end gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[repeat(5,minmax(0,1fr))_auto]" method="get">
+        <label className="field"><span>{tx(locale, "신청자 이름", "Applicant")}</span><input className="control" type="search" name="name" defaultValue={name} /></label>
         <label className="field">
           <span>{tx(locale, "업무 유형", "Service")}</span>
           <select className="control" name="serviceType" defaultValue={serviceType}>
@@ -94,34 +127,75 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <option value="no">{tx(locale, "해당 없음", "Not needed")}</option>
           </select>
         </label>
-        <button className="btn md:col-span-4" type="submit">{tx(locale, "검색", "Search")}</button>
+        <label className="field">
+          <span>{tx(locale, "정렬", "Sort by")}</span>
+          <select className="control" name="sort" defaultValue={sort}>
+            {sortOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <div className="flex flex-wrap gap-2 sm:justify-end">
+          {(hasFilters || sort !== "updated-desc") && <Link className="btn btn-secondary" href="/dashboard">{tx(locale, "초기화", "Clear")}</Link>}
+          <button className="btn" type="submit">{tx(locale, "검색", "Search")}</button>
+        </div>
       </form>
+      {hasFilters && <p className="text-sm text-muted">{tx(locale, "검색 결과", "Search results")} · {applications.length}</p>}
       {applications.length === 0 ? (
         <p className="panel p-8 text-center text-muted">{tx(locale, "표시할 신청 건이 없습니다.", "There are no cases to show.")}</p>
       ) : (
-        <ul className="grid gap-3">
-          {applications.map((item) => {
-            const expires = item.visa?.expiresOn ? utcDateToIso(item.visa.expiresOn) : null;
-            return (
-              <li key={item.id} className="panel grid gap-3 p-4 md:grid-cols-[1.2fr_1fr_auto] md:items-center">
-                <div>
-                  <p className="text-lg font-bold">{item.applicant.fullName}</p>
-                  <p className="text-sm text-muted">{serviceLabel(locale, item.serviceType)}</p>
-                </div>
-                <div className="grid gap-1 text-sm">
-                  <p>{stageLabel(locale, item.stage)}</p>
-                  <StatusBadge locale={locale} status={item.status} />
-                  <p>{item.nextAction || tx(locale, "다음 조치 없음", "No next action")}</p>
-                  {item.nextActionParty ? <p>{partyLabel(locale, item.nextActionParty)}</p> : null}
-                  {item.nextActionDueOn ? <p>{tx(locale, "기한", "Due")} {formatIsoDate(utcDateToIso(item.nextActionDueOn), locale)}</p> : null}
-                  <ExpiryBadge locale={locale} expiresOn={expires} today={today} />
-                  <p className="text-muted">{tx(locale, "최근 업데이트", "Updated")} {formatKolkataDateTime(item.updatedAt, locale)}</p>
-                </div>
-                <Link className="btn btn-secondary" href={`/applications/${item.id}`}>{tx(locale, "상세 보기", "View details")}</Link>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="panel overflow-x-auto" role="region" aria-label={tx(locale, "신청 현황 목록", "Case progress list")} tabIndex={0}>
+          <table className="data-table min-w-[48rem] text-sm [&_td]:px-4 [&_td]:py-3 [&_td]:align-middle [&_th]:px-4 [&_th]:py-3">
+            <thead>
+              <tr>
+                <th scope="col">{tx(locale, "순번", "No.")}</th>
+                <th scope="col">{tx(locale, "신청자", "Applicant")}</th>
+                <th scope="col">{tx(locale, "업무 유형", "Service")}</th>
+                <th scope="col">{tx(locale, "진행 단계", "Stage")}</th>
+                <th scope="col">{tx(locale, "비자 만료", "Visa expiry")}</th>
+                <th scope="col">{tx(locale, "다음 조치", "Next action")}</th>
+                <th scope="col">{tx(locale, "업데이트", "Updated")}</th>
+                <th scope="col"><span className="sr-only">{tx(locale, "상세 보기", "View details")}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {applications.map((item) => {
+                const href = "/applications/" + item.id;
+                const expires = item.visa?.expiresOn ? utcDateToIso(item.visa.expiresOn) : null;
+                return (
+                  <CaseListRow key={item.id} href={href}>
+                    <td className="tabular-nums text-muted">{item.sequence}</td>
+                    <td className="font-semibold text-navy">{item.applicant.fullName}</td>
+                    <td>{serviceLabel(locale, item.serviceType)}</td>
+                    <td>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>{stageLabel(locale, item.stage)}</span>
+                        {(!isCompletedCase(item) || item.status !== "ON_TRACK") && <StatusBadge locale={locale} status={item.status} />}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {expires && <time dateTime={expires}>{formatIsoDate(expires, locale)}</time>}
+                        <ExpiryBadge locale={locale} expiresOn={expires} today={today} />
+                      </div>
+                    </td>
+                    <td className="max-w-xs break-words">
+                      {item.nextAction || item.nextActionParty || item.nextActionDueOn ? (
+                        <>
+                          {item.nextAction && <p>{item.nextAction}</p>}
+                          {item.nextActionParty && <p className="text-muted">{partyLabel(locale, item.nextActionParty)}</p>}
+                          {item.nextActionDueOn && <p className="text-muted">{tx(locale, "기한", "Due")} {formatIsoDate(utcDateToIso(item.nextActionDueOn), locale)}</p>}
+                        </>
+                      ) : <span className="text-muted">—</span>}
+                    </td>
+                    <td className="text-xs text-muted"><time dateTime={item.updatedAt.toISOString()}>{formatKolkataDateTime(item.updatedAt, locale)}</time></td>
+                    <td className="whitespace-nowrap text-right">
+                      <Link className="btn btn-secondary btn-small" href={href}>{tx(locale, "상세 보기", "View details")}</Link>
+                    </td>
+                  </CaseListRow>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

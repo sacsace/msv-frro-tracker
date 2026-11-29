@@ -9,7 +9,7 @@ import { tx } from "@/lib/i18n";
 import { getPrisma } from "@/lib/prisma";
 import { requestNow } from "@/lib/request-time";
 import { requireAdmin } from "@/lib/session";
-import { endVisa, saveApplicant, saveVisa } from "@/server/actions/people";
+import { deleteApplicant, endVisa, saveApplicant, saveVisa } from "@/server/actions/people";
 
 export const instant = false;
 
@@ -18,7 +18,7 @@ export default async function ApplicantDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ notice?: string }>;
+  searchParams: Promise<{ notice?: string; delete?: string }>;
 }) {
   const [{ id }, query, locale, session, now] = await Promise.all([
     params,
@@ -29,8 +29,11 @@ export default async function ApplicantDetailPage({
   ]);
   const [applicant, admins] = await Promise.all([
     getPrisma().applicant.findUnique({
-      where: { id },
-      include: { company: true, visas: { orderBy: { createdAt: "desc" } } },
+      where: { id, deletedAt: null, company: { deletedAt: null } },
+      include: {
+        company: true,
+        visas: { orderBy: { createdAt: "desc" } },
+      },
     }),
     getPrisma().adminUser.findMany({ where: { isActive: true, role: "ADMIN" }, select: { id: true, name: true } }),
   ]);
@@ -116,6 +119,19 @@ export default async function ApplicantDetailPage({
           <SubmitButton label={tx(locale, "비자 저장", "Save visa")} pendingLabel={tx(locale, "저장 중", "Saving")} />
         </ActionForm>
       </section>
+      <details id="delete-applicant" open={query.delete === "1" ? true : undefined} className="panel scroll-mt-4 p-5">
+        <summary className="cursor-pointer font-semibold text-rose-900">{tx(locale, "신청자 삭제", "Delete applicant")}</summary>
+        <ActionForm action={deleteApplicant} className="mt-3 grid max-w-xl gap-3">
+          <input type="hidden" name="csrf" value={session.csrfToken} />
+          <input type="hidden" name="applicantId" value={applicant.id} />
+          <p className="text-sm text-muted">{tx(locale, "신청자가 목록과 고객 화면에서 숨겨지고 비자 알림이 중지됩니다. 기존 기록은 보존됩니다.", "The applicant is hidden from active lists and customer views, and visa notices stop. Existing records are kept.")}</p>
+          <label className="field">
+            <span>{tx(locale, "확인하려면 위에 표시된 신청자 이름을 입력하세요.", "Enter the applicant name shown above to confirm.")}</span>
+            <input className="control" name="confirmation" required autoComplete="off" />
+          </label>
+          <SubmitButton className="btn justify-self-start bg-rose-800" label={tx(locale, "신청자 삭제", "Delete applicant")} pendingLabel={tx(locale, "삭제 중", "Deleting")} />
+        </ActionForm>
+      </details>
     </div>
   );
 }

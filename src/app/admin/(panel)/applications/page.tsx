@@ -42,6 +42,8 @@ export default async function ApplicationsPage({
         ...(status ? { status: status as (typeof CASE_STATUSES)[number] } : {}),
         ...(stage ? { stage: stage as (typeof PROGRESS_STAGES)[number] } : {}),
         isArchived: archived,
+        company: { deletedAt: null },
+        ...(!archived ? { applicant: { deletedAt: null } } : {}),
       },
       include: {
         company: true,
@@ -51,7 +53,7 @@ export default async function ApplicationsPage({
       },
       orderBy: { updatedAt: "desc" },
     }),
-    getPrisma().company.findMany({ orderBy: { publicName: "asc" }, select: { id: true, publicName: true } }),
+    getPrisma().company.findMany({ where: { deletedAt: null }, orderBy: { publicName: "asc" }, select: { id: true, publicName: true } }),
     getPrisma().adminUser.findMany({ where: { isActive: true, role: "ADMIN" }, select: { id: true, name: true } }),
   ]);
   return (

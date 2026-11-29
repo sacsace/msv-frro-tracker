@@ -8,7 +8,8 @@ export function getPrisma(): PrismaClient {
   if (!connectionString) {
     throw new Error("DATABASE_URL is not set");
   }
-  if (!globalForPrisma.prisma) {
+  // Next.js can reload the generated client after a schema change.
+  if (!(globalForPrisma.prisma instanceof PrismaClient)) {
     const adapter = new PrismaPg({ connectionString });
     globalForPrisma.prisma = new PrismaClient({ adapter });
   }

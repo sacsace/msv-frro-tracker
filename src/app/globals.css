@@ -134,6 +134,61 @@ body {
   vertical-align: top;
 }
 
+.company-table {
+  width: 100%;
+  min-width: 48rem;
+}
+
+.company-table .company-name-column {
+  width: 46%;
+}
+
+.company-table .company-actions {
+  display: inline-flex;
+  width: max-content;
+  gap: 0.5rem;
+}
+
+.company-table :is(th, td) {
+  padding: 0.625rem 0.875rem;
+}
+
+.company-table .company-actions-column {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.company-table td {
+  vertical-align: middle;
+}
+
+.company-table .company-action {
+  flex: none;
+  min-height: 2rem;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  white-space: nowrap;
+}
+
+.company-action svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.company-table .company-action:hover {
+  background: var(--canvas);
+}
+
+.company-table .company-action-delete {
+  color: #9f1239;
+}
+
+.company-table .company-action-delete:hover {
+  background: #fff1f2;
+}
+
 .admin-topbar {
   display: grid;
   gap: 0.5rem;
@@ -280,26 +335,26 @@ body {
 
 .login-body {
   display: grid;
-  width: min(100%, 27rem);
+  width: min(100%, 23rem);
   margin-inline: auto;
-  gap: 1.25rem;
-  padding: clamp(1.25rem, 5vw, 2.5rem);
+  gap: 1rem;
+  padding: clamp(1.25rem, 4vw, 1.75rem);
   border: 1px solid var(--login-line);
-  border-radius: 1.25rem;
+  border-radius: 0.875rem;
   background: var(--login-surface);
-  box-shadow: 0 8px 24px #2f41560d;
+  box-shadow: 0 4px 14px #2f415609;
 }
 
 .login-title {
   color: var(--login-ink);
-  font-size: clamp(1.5625rem, 4vw, 1.8125rem);
+  font-size: 1.3125rem;
   font-weight: 650;
   letter-spacing: -0.035em;
   line-height: 1.2;
 }
 
 .login-lead {
-  margin-top: -0.65rem;
+  margin-top: -0.5rem;
   color: var(--login-ink);
   font-size: 0.875rem;
   line-height: 1.6;
@@ -317,15 +372,15 @@ body {
 .login-body .control,
 .login-body .btn {
   width: 100%;
-  min-height: 2.875rem;
-  border-radius: 0.625rem;
-  font-size: 1rem;
+  min-height: 2.375rem;
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
 }
 
 .login-body .control {
   border-color: var(--login-accent);
   color: var(--login-ink);
-  padding: 0.5rem 0.75rem;
+  padding: 0.375rem 0.625rem;
 }
 
 .login-shell :focus-visible {
@@ -344,7 +399,7 @@ body {
 
 .login-body [role="listbox"] {
   border-color: var(--login-line);
-  border-radius: 0.625rem;
+  border-radius: 0.375rem;
 }
 
 .login-body [role="option"] button:hover,
@@ -367,6 +422,10 @@ body {
 .login-alt a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+@media (pointer: coarse) {
+  .login-body .control { font-size: 1rem; }
 }
 
 .login-shell .site-footer {

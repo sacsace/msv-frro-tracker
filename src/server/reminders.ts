@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { randomUUID } from "node:crypto";
 import { buildReminderContent } from "@/lib/domain/email-template";
 import { dateToUtcNoon, daysBetween, formatIsoDate, kolkataToday, utcDateToIso } from "@/lib/domain/dates";
@@ -42,8 +43,8 @@ async function releaseLock(owner: string): Promise<void> {
   `;
 }
 
-export async function cancelUnsentForVisa(visaId: string): Promise<void> {
-  await getPrisma().emailDelivery.updateMany({
+export async function cancelUnsentForVisa(visaId: string, db: Pick<Prisma.TransactionClient, "emailDelivery" | "notificationJob"> = getPrisma()): Promise<void> {
+  await db.emailDelivery.updateMany({
     where: {
       visaRecordId: visaId,
       kind: { in: ["SCHEDULED", "CATCHUP"] },
@@ -51,7 +52,7 @@ export async function cancelUnsentForVisa(visaId: string): Promise<void> {
     },
     data: { state: "CANCELLED", dedupeKey: null, nextRetryAt: null },
   });
-  await getPrisma().notificationJob.updateMany({
+  await db.notificationJob.updateMany({
     where: {
       visaRecordId: visaId,
       state: { in: ["PENDING", "PROCESSING", "FAILED", "NEEDS_REVIEW", "PARTIAL"] },
@@ -84,7 +85,7 @@ async function cancelStaleDeliveries(): Promise<void> {
       currentExpiresOn: visa?.expiresOn ? utcDateToIso(visa.expiresOn) : null,
       isCurrent: visa?.isCurrent ?? false,
       notificationsEnabled: visa?.notificationsEnabled ?? false,
-      companyActive: visa?.applicant.company.isActive ?? false,
+      companyActive: visa?.applicant.deletedAt === null && visa.applicant.company.isActive,
     });
     if (cancel && delivery.state !== "SENDING") cancelIds.push(delivery.id);
     if (!cancel && delivery.state === "SENDING" && Date.now() - delivery.updatedAt.getTime() >= STALE_SENDING_MS) {
@@ -164,7 +165,7 @@ export async function deliverReminder(input: {
   const now = input.now ?? new Date();
   const prisma = getPrisma();
   const visa = await loadVisa(input.visaId);
-  if (!visa?.expiresOn) return "skipped";
+  if (!visa?.expiresOn || visa.applicant.deletedAt || visa.applicant.company.deletedAt) return "skipped";
   const expiresOn = utcDateToIso(visa.expiresOn);
   const today = kolkataToday(now);
   const daysRemaining = daysBetween(today, expiresOn);
@@ -264,6 +265,15 @@ export async function deliverReminder(input: {
     }
   }
 
+  const activeApplicant = await prisma.applicant.count({ where: { id: visa.applicantId, deletedAt: null, company: { deletedAt: null } } });
+  if (!activeApplicant) {
+    await prisma.emailDelivery.updateMany({
+      where: { id: deliveryId, state: "SENDING" },
+      data: { state: "CANCELLED", dedupeKey: null, nextRetryAt: null },
+    });
+    return "skipped";
+  }
+
   const result = await sendEmail({
     to: input.recipientEmail,
     subject: content.subject,
@@ -342,7 +352,7 @@ export async function runVisaReminders(now = new Date()): Promise<ReminderRunRep
     await cancelStaleDeliveries();
     const prisma = getPrisma();
     const visas = await prisma.visaRecord.findMany({
-      where: { isCurrent: true },
+      where: { isCurrent: true, applicant: { deletedAt: null, company: { deletedAt: null } } },
       include: {
         applicant: {
           include: {

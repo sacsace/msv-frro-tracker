@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
+import { companyListReturnTo } from "@/lib/domain/company-navigation";
 import { companyAccessChangePlan } from "@/lib/domain/access";
 import { writeAudit } from "@/lib/audit";
 import { clientIp } from "@/lib/env";
@@ -12,6 +13,7 @@ import { tx } from "@/lib/i18n";
 import { hashPassword } from "@/lib/password";
 import { getPrisma } from "@/lib/prisma";
 import { csrfMatches, requireAdmin, revokeCompanySessions } from "@/lib/session";
+import { cancelUnsentForVisa } from "@/server/reminders";
 import { checked, companyCreateSchema, companyUpdateSchema, contactSchema, field } from "@/lib/validation";
 
 async function guard(formData: FormData) {
@@ -26,6 +28,11 @@ async function guard(formData: FormData) {
     };
   }
   return { locale, session, ip: clientIp(await headers()), error: null };
+}
+
+function savedCompanyHref(id: string, formData: FormData): string {
+  const params = new URLSearchParams({ notice: "saved", returnTo: companyListReturnTo(field(formData, "returnTo")) });
+  return "/admin/companies/" + id + "?" + params.toString();
 }
 
 function invalid(locale: Awaited<ReturnType<typeof getLocale>>): string {
@@ -93,7 +100,7 @@ export async function updateCompany(_prev: FormState, formData: FormData): Promi
   const plan = companyAccessChangePlan({ nextActive: parsed.data.isActive, passwordUpdated });
   try {
     await getPrisma().company.update({
-      where: { id },
+      where: { id, deletedAt: null },
       data: {
         publicName: parsed.data.publicName,
         isActive: parsed.data.isActive,
@@ -118,7 +125,53 @@ export async function updateCompany(_prev: FormState, formData: FormData): Promi
     return { error: tx(guardResult.locale, "회사를 수정하지 못했습니다.", "The company could not be updated.") };
   }
   revalidatePath(`/admin/companies/${id}`);
-  redirect(`/admin/companies/${id}?notice=saved`);
+  redirect(savedCompanyHref(id, formData));
+}
+
+export async function deleteCompany(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { locale, session, ip, error } = await guard(formData);
+  if (!session) return { error };
+  const id = field(formData, "companyId");
+  const confirmation = field(formData, "confirmation").trim();
+  if (!id || !confirmation) return { error: invalid(locale) };
+
+  try {
+    const deleted = await getPrisma().$transaction(async (db) => {
+      const { count } = await db.company.updateMany({
+        where: { id, publicName: confirmation, deletedAt: null },
+        data: { deletedAt: new Date(), isActive: false },
+      });
+      if (!count) return false;
+      await db.session.deleteMany({ where: { companyId: id, kind: "CUSTOMER" } });
+      const visas = await db.visaRecord.findMany({ where: { applicant: { companyId: id } }, select: { id: true } });
+      for (const visa of visas) await cancelUnsentForVisa(visa.id, db);
+      await writeAudit({
+        adminUserId: session.adminUserId,
+        action: "COMPANY_DELETE",
+        entityType: "Company",
+        entityId: id,
+        ipAddress: ip,
+        metadata: { publicName: confirmation },
+      }, db);
+      return true;
+    });
+    if (!deleted) {
+      return { error: tx(locale, "회사명이 일치하지 않거나 이미 삭제된 회사입니다.", "The company name did not match, or the company was already deleted.") };
+    }
+  } catch (error) {
+    unstable_rethrow(error);
+    return { error: tx(locale, "회사를 삭제하지 못했습니다. 회사 정보를 다시 확인해 주세요.", "The company could not be deleted. Check its details and try again.") };
+  }
+
+  revalidatePath("/admin/companies");
+  revalidatePath("/");
+  revalidatePath("/admin");
+  revalidatePath("/admin/applicants");
+  revalidatePath("/admin/applications");
+  revalidatePath("/admin/notifications");
+  revalidatePath("/dashboard");
+  const returnTo = companyListReturnTo(field(formData, "returnTo"));
+  redirect(returnTo + (returnTo.includes("?") ? "&" : "?") + "notice=deleted");
 }
 
 export async function addCompanyContact(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -132,7 +185,7 @@ export async function addCompanyContact(_prev: FormState, formData: FormData): P
   });
   if (!parsed.success || !companyId) return { error: invalid(guardResult.locale) };
   try {
-    await getPrisma().companyContact.create({ data: { companyId, ...parsed.data } });
+    await getPrisma().companyContact.create({ data: { company: { connect: { id: companyId, deletedAt: null } }, ...parsed.data } });
     await writeAudit({
       adminUserId: guardResult.session.adminUserId,
       action: "COMPANY_CONTACT_ADD",
@@ -145,14 +198,14 @@ export async function addCompanyContact(_prev: FormState, formData: FormData): P
     return { error: tx(guardResult.locale, "수신자를 추가하지 못했습니다.", "The recipient could not be added.") };
   }
   revalidatePath(`/admin/companies/${companyId}`);
-  redirect(`/admin/companies/${companyId}?notice=saved`);
+  redirect(savedCompanyHref(companyId, formData));
 }
 
 export async function deleteCompanyContact(formData: FormData): Promise<void> {
   const guardResult = await guard(formData);
   if (!guardResult.session) redirect("/admin/companies");
   const id = field(formData, "contactId");
-  const contact = await getPrisma().companyContact.findUnique({ where: { id } });
+  const contact = await getPrisma().companyContact.findUnique({ where: { id, company: { deletedAt: null } } });
   if (!contact) redirect("/admin/companies");
   await getPrisma().companyContact.delete({ where: { id } });
   await writeAudit({
@@ -163,5 +216,5 @@ export async function deleteCompanyContact(formData: FormData): Promise<void> {
     ipAddress: guardResult.ip,
   });
   revalidatePath(`/admin/companies/${contact.companyId}`);
-  redirect(`/admin/companies/${contact.companyId}?notice=saved`);
+  redirect(savedCompanyHref(contact.companyId, formData));
 }

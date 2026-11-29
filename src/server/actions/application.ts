@@ -75,7 +75,7 @@ export async function saveApplication(_prev: FormState, formData: FormData): Pro
   });
   if (!parsed.success) return { error: invalid(guardResult.locale) };
   const applicant = await getPrisma().applicant.findFirst({
-    where: { id: parsed.data.applicantId, companyId: parsed.data.companyId },
+    where: { id: parsed.data.applicantId, companyId: parsed.data.companyId, deletedAt: null, company: { deletedAt: null } },
     include: { company: { select: { notificationLocale: true } } },
   });
   if (!applicant) return { error: invalid(guardResult.locale) };

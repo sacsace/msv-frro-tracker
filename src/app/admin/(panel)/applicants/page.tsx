@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CompanyFilter } from "@/components/company-filter";
 import { AdditionalDocumentUpload } from "@/components/additional-document-upload";
 import { Notice, PageHeader } from "@/components/chrome";
 import { StatusQuickUpdate } from "@/components/status-quick-update";
@@ -28,9 +29,9 @@ export default async function ApplicantsPage({
     ...(name ? { name } : {}),
   }).toString()}` : ""}`;
   const [companies, applicants] = await Promise.all([
-    getPrisma().company.findMany({ orderBy: { publicName: "asc" }, select: { id: true, publicName: true } }),
+    getPrisma().company.findMany({ where: { deletedAt: null }, orderBy: { publicName: "asc" }, select: { id: true, publicName: true } }),
     getPrisma().applicant.findMany({
-      where: companyId ? { companyId } : undefined,
+      where: { deletedAt: null, company: { deletedAt: null }, ...(companyId ? { companyId } : {}) },
       include: {
         company: { select: { publicName: true } },
         visas: { where: { isCurrent: true }, take: 1 },
@@ -65,16 +66,16 @@ export default async function ApplicantsPage({
       <form className="panel grid gap-2 p-3 md:grid-cols-[1fr_1fr_auto]" method="get">
         <label className="field">
           <span>{tx(locale, "회사", "Company")}</span>
-          <select className="control" name="companyId" defaultValue={companyId}>
+          <CompanyFilter value={companyId}>
             <option value="">{tx(locale, "모든 회사", "All companies")}</option>
             {companies.map((company) => (
               <option key={company.id} value={company.id}>{company.publicName}</option>
             ))}
-          </select>
+          </CompanyFilter>
         </label>
         <label className="field">
           <span>{tx(locale, "이름·회사명·번호 검색", "Search name, company, or No.")}</span>
-          <input className="control" type="search" name="name" defaultValue={name} />
+          <input className="control" type="search" name="name" defaultValue={name} suppressHydrationWarning />
         </label>
         <div className="flex items-end gap-2">
           {(companyId || name) && <Link className="btn btn-secondary shrink-0" href="/admin/applicants">{tx(locale, "초기화", "Clear")}</Link>}
@@ -146,6 +147,7 @@ export default async function ApplicantsPage({
                           <Link className="btn btn-secondary btn-small" href={`/admin/applicants/${applicant.id}`}>
                             {tx(locale, "신청자", "Applicant")}
                           </Link>
+                          <Link className="btn btn-secondary btn-small text-rose-900" href={"/admin/applicants/" + applicant.id + "?delete=1#delete-applicant"}>{tx(locale, "삭제", "Delete")}</Link>
                           {application ? (
                             <Link className="btn btn-small" href={`/admin/applications/${application.id}`}>
                               {tx(locale, "신청 건", "Case")}
@@ -175,6 +177,7 @@ export default async function ApplicantsPage({
                     <Link className="btn btn-secondary btn-small" href={`/admin/applicants/${applicant.id}`}>
                       {tx(locale, "신청자", "Applicant")}
                     </Link>
+                    <Link className="btn btn-secondary btn-small text-rose-900" href={"/admin/applicants/" + applicant.id + "?delete=1#delete-applicant"}>{tx(locale, "삭제", "Delete")}</Link>
                   </div>
                   <p className="text-xs"><span className="text-muted">{tx(locale, "비자", "Visa")}: </span>{visa?.visaType || "-"}</p>
                   <p className="text-xs"><span className="text-muted">{tx(locale, "만료일", "Expiry")}: </span>{formatRosterDate(visa?.expiresOn ? utcDateToIso(visa.expiresOn) : null)}</p>

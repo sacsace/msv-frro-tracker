@@ -28,11 +28,12 @@ export function AdditionalDocumentUpload({
           className="control control-compact"
           name="title"
           placeholder={tx(locale, "비우면 파일명 사용", "Uses the file name if empty")}
+          suppressHydrationWarning
         />
       </label>
       <label className="field field-compact">
         <span>{tx(locale, "구분", "Category")}</span>
-        <select className="control control-compact" name="category" defaultValue="PREPARATION">
+        <select className="control control-compact" name="category" defaultValue="PREPARATION" suppressHydrationWarning>
           {DOCUMENT_CATEGORIES.map((category) => (
             <option key={category} value={category}>{categoryLabel(locale, category)}</option>
           ))}
@@ -48,6 +49,7 @@ export function AdditionalDocumentUpload({
           className="control control-compact"
           name="description"
           placeholder={tx(locale, "고객에게 보이는 안내(선택)", "Customer-visible note (optional)")}
+          suppressHydrationWarning
         />
       </label>
       <p className="text-[0.6875rem] leading-4 text-muted">

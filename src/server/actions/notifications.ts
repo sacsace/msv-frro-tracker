@@ -12,7 +12,7 @@ import { tx } from "@/lib/i18n";
 import { getPrisma } from "@/lib/prisma";
 import { csrfMatches, requireAdmin } from "@/lib/session";
 import { deliverReminder } from "@/server/reminders";
-import { checked, field } from "@/lib/validation";
+import { checked, field, localeSchema } from "@/lib/validation";
 
 async function guard(formData: FormData) {
   const locale = await getLocale();
@@ -26,6 +26,51 @@ async function guard(formData: FormData) {
     };
   }
   return { locale, session, ip: clientIp(await headers()), error: null };
+}
+
+function notificationsHref(notice: "saved" | "test", companyId: string): string {
+  const params = new URLSearchParams({ notice });
+  if (companyId) params.set("companyId", companyId);
+  return "/admin/notifications?" + params.toString();
+}
+
+export async function saveCompanyNoticeSettings(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { locale, session, ip, error } = await guard(formData);
+  if (!session) return { error };
+  const id = field(formData, "companyId");
+  const language = localeSchema.safeParse(field(formData, "notificationLocale"));
+  if (!id || !language.success) {
+    return { error: tx(locale, "회사와 발송 언어를 확인해 주세요.", "Check the company and email language.") };
+  }
+
+  const notificationsEnabled = checked(formData, "notificationsEnabled");
+  try {
+    const saved = await getPrisma().$transaction(async (db) => {
+      const { count } = await db.company.updateMany({
+        where: { id, deletedAt: null },
+        data: { notificationsEnabled, notificationLocale: language.data },
+      });
+      if (!count) return false;
+      await writeAudit({
+        adminUserId: session.adminUserId,
+        action: "COMPANY_NOTICE_SETTINGS_UPDATE",
+        entityType: "Company",
+        entityId: id,
+        ipAddress: ip,
+        metadata: { notificationsEnabled, notificationLocale: language.data },
+      }, db);
+      return true;
+    });
+    if (!saved) return { error: tx(locale, "회사를 찾을 수 없습니다.", "Company not found.") };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { error: tx(locale, "메일 설정을 저장하지 못했습니다.", "The email settings could not be saved.") };
+  }
+
+  revalidatePath("/admin/notifications");
+  revalidatePath("/admin/companies");
+  revalidatePath("/admin/companies/" + id);
+  redirect(notificationsHref("saved", id));
 }
 
 export async function sendTestEmail(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -80,7 +125,7 @@ export async function sendTestEmail(_prev: FormState, formData: FormData): Promi
     return { error: tx(guardResult.locale, "테스트 메일을 보내지 못했습니다.", "The test email was not sent.") };
   }
   revalidatePath("/admin/notifications");
-  redirect("/admin/notifications?notice=test");
+  redirect(notificationsHref("test", field(formData, "companyId")));
 }
 
 export async function retryDelivery(formData: FormData): Promise<void> {
@@ -182,5 +227,5 @@ export async function setVisaNotifications(formData: FormData): Promise<void> {
     ipAddress: guardResult.ip,
   });
   revalidatePath("/admin/notifications");
-  redirect("/admin/notifications?notice=saved");
+  redirect(notificationsHref("saved", field(formData, "companyId")));
 }

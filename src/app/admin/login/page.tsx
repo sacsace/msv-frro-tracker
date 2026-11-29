@@ -16,10 +16,7 @@ export default async function AdminLoginPage() {
   return (
     <LoginLayout locale={locale}>
       <h1 className="login-title">{tx(locale, "관리자 로그인", "Administrator sign-in")}</h1>
-      <p className="login-lead">
-        {tx(locale, "관리자 아이디와 비밀번호를 입력해 주세요.", "Enter your administrator ID and password.")}
-      </p>
-      <ActionForm action={adminLogin} className="grid gap-4">
+      <ActionForm action={adminLogin} className="grid gap-3">
         <label className="field">
           <span>{tx(locale, "아이디", "ID")}</span>
           <input className="control" name="loginId" type="text" autoComplete="username" required suppressHydrationWarning />

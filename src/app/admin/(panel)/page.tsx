@@ -15,14 +15,15 @@ export default async function AdminHome() {
   const [locale, now] = await Promise.all([getLocale(), requestNow()]);
   const today = kolkataToday(now);
   const prisma = getPrisma();
-  const actionWhere: Prisma.ApplicationWhereInput = { isArchived: false, status: { in: ["CUSTOMER_ACTION_REQUIRED", "ADDITIONAL_DOCUMENTS", "VISIT_REQUIRED"] } };
+  const actionWhere: Prisma.ApplicationWhereInput = { isArchived: false, applicant: { deletedAt: null, company: { deletedAt: null } }, status: { in: ["CUSTOMER_ACTION_REQUIRED", "ADDITIONAL_DOCUMENTS", "VISIT_REQUIRED"] } };
   const overdueWhere: Prisma.ApplicationWhereInput = {
     isArchived: false,
+    applicant: { deletedAt: null, company: { deletedAt: null } },
     nextActionDueOn: { lt: dateToUtcNoon(today) },
     stage: { not: "COMPLETED" },
     status: { notIn: ["REJECTED", "CANCELLED"] },
   };
-  const failedWhere: Prisma.EmailDeliveryWhereInput = { state: { in: ["FAILED", "UNCERTAIN"] } };
+  const failedWhere: Prisma.EmailDeliveryWhereInput = { state: { in: ["FAILED", "UNCERTAIN"] }, visa: { applicant: { deletedAt: null, company: { deletedAt: null } } } };
   const [actionNeeded, overdue, visas, recent, failed, actionCount, overdueCount, failedCount] = await Promise.all([
     prisma.application.findMany({
       where: actionWhere,
@@ -37,11 +38,12 @@ export default async function AdminHome() {
       take: 12,
     }),
     prisma.visaRecord.findMany({
-      where: { isCurrent: true },
+      where: { isCurrent: true, applicant: { deletedAt: null, company: { deletedAt: null } } },
       include: { applicant: { include: { company: { include: { contacts: true } }, msvOwner: true } } },
       orderBy: { expiresOn: "asc" },
     }),
     prisma.application.findMany({
+      where: { applicant: { deletedAt: null, company: { deletedAt: null } } },
       include: { company: true, applicant: true },
       orderBy: { updatedAt: "desc" },
       take: 8,

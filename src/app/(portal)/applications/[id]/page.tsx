@@ -20,6 +20,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
       companyId: session.companyId,
       isVisibleToCustomer: true,
       isArchived: false,
+      applicant: { deletedAt: null },
     },
     select: {
       id: true,

@@ -8,8 +8,8 @@ export async function writeAudit(input: {
   entityId?: string | null;
   metadata?: Prisma.InputJsonValue;
   ipAddress?: string | null;
-}): Promise<void> {
-  await getPrisma().auditLog.create({
+}, db: Pick<Prisma.TransactionClient, "auditLog"> = getPrisma()): Promise<void> {
+  await db.auditLog.create({
     data: {
       adminUserId: input.adminUserId ?? null,
       action: input.action,

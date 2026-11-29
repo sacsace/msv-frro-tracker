@@ -54,12 +54,12 @@ export async function saveApplicant(_prev: FormState, formData: FormData): Promi
     overrideNotificationEmails: overrides,
   });
   if (!parsed.success) return { error: invalid(guardResult.locale) };
-  const company = await getPrisma().company.findUnique({ where: { id: parsed.data.companyId }, select: { id: true } });
+  const company = await getPrisma().company.findUnique({ where: { id: parsed.data.companyId, deletedAt: null }, select: { id: true } });
   if (!company) return { error: invalid(guardResult.locale) };
   try {
     const saved = id
       ? await getPrisma().applicant.update({
-          where: { id },
+          where: { id, deletedAt: null, company: { deletedAt: null } },
           data: {
             listNo: parsed.data.listNo,
             fullName: parsed.data.fullName,
@@ -86,6 +86,41 @@ export async function saveApplicant(_prev: FormState, formData: FormData): Promi
   }
 }
 
+export async function deleteApplicant(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { locale, session, ip, error } = await guard(formData);
+  if (!session) return { error };
+  const id = field(formData, "applicantId");
+  const confirmation = field(formData, "confirmation").trim();
+  if (!id || !confirmation) return { error: invalid(locale) };
+  try {
+    const deleted = await getPrisma().$transaction(async (db) => {
+      const { count } = await db.applicant.updateMany({
+        where: { id, fullName: confirmation, deletedAt: null },
+        data: { deletedAt: new Date() },
+      });
+      if (!count) return false;
+      const visas = await db.visaRecord.findMany({ where: { applicantId: id }, select: { id: true } });
+      for (const visa of visas) await cancelUnsentForVisa(visa.id, db);
+      await writeAudit({ adminUserId: session.adminUserId, action: "APPLICANT_DELETE", entityType: "Applicant", entityId: id, ipAddress: ip }, db);
+      return true;
+    });
+    if (!deleted) {
+      return { error: tx(locale, "이름이 일치하지 않거나 이미 삭제된 신청자입니다.", "The name did not match, or the applicant was already deleted.") };
+    }
+  } catch (error) {
+    unstable_rethrow(error);
+    return { error: tx(locale, "신청자를 삭제하지 못했습니다.", "The applicant could not be deleted.") };
+  }
+
+  revalidatePath("/admin/applicants");
+  revalidatePath("/admin/companies");
+  revalidatePath("/admin");
+  revalidatePath("/admin/applications");
+  revalidatePath("/admin/notifications");
+  revalidatePath("/dashboard");
+  redirect("/admin/applicants?notice=deleted");
+}
+
 export async function saveVisa(_prev: FormState, formData: FormData): Promise<FormState> {
   const guardResult = await guard(formData);
   if (!guardResult.session) return { error: guardResult.error };
@@ -100,7 +135,7 @@ export async function saveVisa(_prev: FormState, formData: FormData): Promise<Fo
     notificationsEnabled: checked(formData, "notificationsEnabled"),
   });
   if (!parsed.success || !applicantId) return { error: invalid(guardResult.locale) };
-  const applicant = await getPrisma().applicant.findUnique({ where: { id: applicantId }, select: { id: true } });
+  const applicant = await getPrisma().applicant.findUnique({ where: { id: applicantId, deletedAt: null, company: { deletedAt: null } }, select: { id: true } });
   if (!applicant) return { error: invalid(guardResult.locale) };
   const previous = visaId
     ? await getPrisma().visaRecord.findFirst({ where: { id: visaId, applicantId } })
@@ -172,7 +207,7 @@ export async function endVisa(formData: FormData): Promise<void> {
   const guardResult = await guard(formData);
   if (!guardResult.session) redirect("/admin/applicants");
   const visaId = field(formData, "visaId");
-  const visa = await getPrisma().visaRecord.findUnique({ where: { id: visaId }, select: { id: true, applicantId: true } });
+  const visa = await getPrisma().visaRecord.findUnique({ where: { id: visaId, applicant: { deletedAt: null, company: { deletedAt: null } } }, select: { id: true, applicantId: true } });
   if (!visa) redirect("/admin/applicants");
   await getPrisma().visaRecord.update({
     where: { id: visa.id },

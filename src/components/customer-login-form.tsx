@@ -16,11 +16,12 @@ export function CustomerLoginForm({
   const [companyId, setCompanyId] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const matches = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return companies.filter((company) => company.publicName.toLowerCase().includes(needle)).slice(0, 30);
-  }, [companies, query]);
-  const selected = companies.find((company) => company.id === companyId);
+  const needle = query.trim().toLowerCase();
+  const showMatches = open && needle.length > 0;
+  const matches = useMemo(
+    () => needle ? companies.filter((company) => company.publicName.toLowerCase().includes(needle)).slice(0, 30) : [],
+    [companies, needle],
+  );
 
   function choose(id: string, name: string) {
     setCompanyId(id);
@@ -29,15 +30,15 @@ export function CustomerLoginForm({
   }
 
   return (
-    <ActionForm action={customerLogin} className="grid gap-4">
+    <ActionForm action={customerLogin} className="grid gap-3">
       <label className="field">
         <span>{tx(locale, "회사", "Company")}</span>
         <input type="hidden" name="companyId" value={companyId} />
         <input
           className="control"
           role="combobox"
-          aria-expanded={open}
-          aria-controls="company-listbox"
+          aria-expanded={showMatches}
+          aria-controls={showMatches ? "company-listbox" : undefined}
           aria-autocomplete="list"
           value={query}
           placeholder={tx(locale, "회사명을 검색하세요", "Search for a company")}
@@ -45,19 +46,20 @@ export function CustomerLoginForm({
           onChange={(event) => {
             setQuery(event.target.value);
             setCompanyId("");
-            setOpen(true);
+            setOpen(Boolean(event.target.value.trim()));
             setActive(0);
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => { if (needle && !companyId) setOpen(true); }}
           onKeyDown={(event) => {
+            if (!needle || event.nativeEvent.isComposing) return;
             if (event.key === "ArrowDown") {
               event.preventDefault();
               setOpen(true);
-              setActive((current) => Math.min(current + 1, Math.max(matches.length - 1, 0)));
+              setActive((current) => showMatches ? Math.min(current + 1, Math.max(matches.length - 1, 0)) : 0);
             } else if (event.key === "ArrowUp") {
               event.preventDefault();
               setActive((current) => Math.max(current - 1, 0));
-            } else if (event.key === "Enter" && open && matches[active]) {
+            } else if (event.key === "Enter" && showMatches && matches[active]) {
               event.preventDefault();
               choose(matches[active].id, matches[active].publicName);
             } else if (event.key === "Escape") {
@@ -66,7 +68,7 @@ export function CustomerLoginForm({
           }}
         />
       </label>
-      {open ? (
+      {showMatches ? (
         <ul id="company-listbox" role="listbox" className="max-h-56 overflow-auto rounded-xl border border-line bg-white">
           {matches.length === 0 ? (
             <li className="px-3 py-2 text-sm text-muted">{tx(locale, "해당하는 회사가 없습니다.", "No matching company.")}</li>
@@ -88,11 +90,6 @@ export function CustomerLoginForm({
           )}
         </ul>
       ) : null}
-      <p className="text-sm text-muted">
-        {selected
-          ? tx(locale, `선택된 회사: ${selected.publicName}`, `Selected company: ${selected.publicName}`)
-          : tx(locale, "목록에서 회사를 선택해 주세요.", "Choose a company from the list.")}
-      </p>
       <label className="field">
         <span>{tx(locale, "비밀번호", "Password")}</span>
         <input className="control" name="password" type="password" autoComplete="current-password" required suppressHydrationWarning />
