@@ -102,6 +102,7 @@ export async function adminLogin(_prev: FormState, formData: FormData): Promise<
   try {
     const attempts = await recentAttempts("admin", subject, ipAddress);
     const decision = loginBlocked({
+      scope: "admin",
       subject,
       ipAddress,
       nowMs: Date.now(),
