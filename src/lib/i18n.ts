@@ -7,10 +7,11 @@ export function tx(locale: Locale, korean: string, english: string): string {
 }
 
 const serviceLabels: Record<ServiceType, Record<Locale, string>> = {
-  FRRO_REGISTRATION: { ko: "FRRO 등록", en: "FRRO registration" },
+  FRRO_REGISTRATION: { ko: "체류허가", en: "Residence permit" },
   VISA_EXTENSION: { ko: "비자 연장", en: "Visa extension" },
   VISA_CONVERSION: { ko: "비자 전환", en: "Visa conversion" },
   EXIT_PERMIT: { ko: "출국 허가", en: "Exit permit" },
+  ADDRESS_CHANGE: { ko: "주소 변경", en: "Address change" },
   OTHER: { ko: "기타", en: "Other" },
 };
 
@@ -19,6 +20,7 @@ const stageLabels: Record<ProgressStage, Record<Locale, string>> = {
   DOCUMENTS_UNDER_REVIEW: { ko: "서류 검토 중", en: "Reviewing documents" },
   APPLICATION_RECEIVED: { ko: "신청 접수 완료", en: "Application received" },
   FRRO_REVIEW: { ko: "FRRO 심사 중", en: "FRRO review" },
+  ADDITIONAL_DOCUMENTS_SUBMITTED: { ko: "추가 서류 제출", en: "Additional documents submitted" },
   APPROVED: { ko: "승인 완료", en: "Approved" },
   COMPLETED: { ko: "업무 완료", en: "Completed" },
 };

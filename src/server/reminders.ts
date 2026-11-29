@@ -43,10 +43,10 @@ async function releaseLock(owner: string): Promise<void> {
   `;
 }
 
-export async function cancelUnsentForVisa(visaId: string, db: Pick<Prisma.TransactionClient, "emailDelivery" | "notificationJob"> = getPrisma()): Promise<void> {
+export async function cancelUnsentForVisa(visaId: string | string[], db: Pick<Prisma.TransactionClient, "emailDelivery" | "notificationJob"> = getPrisma()): Promise<void> {
   await db.emailDelivery.updateMany({
     where: {
-      visaRecordId: visaId,
+      visaRecordId: typeof visaId === "string" ? visaId : { in: visaId },
       kind: { in: ["SCHEDULED", "CATCHUP"] },
       state: { in: ["PENDING", "FAILED", "PREVIEWED"] },
     },
@@ -54,7 +54,7 @@ export async function cancelUnsentForVisa(visaId: string, db: Pick<Prisma.Transa
   });
   await db.notificationJob.updateMany({
     where: {
-      visaRecordId: visaId,
+      visaRecordId: typeof visaId === "string" ? visaId : { in: visaId },
       state: { in: ["PENDING", "PROCESSING", "FAILED", "NEEDS_REVIEW", "PARTIAL"] },
     },
     data: { state: "CANCELLED" },

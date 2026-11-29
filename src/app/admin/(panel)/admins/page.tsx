@@ -6,7 +6,7 @@ import { getLocale } from "@/lib/locale";
 import { tx } from "@/lib/i18n";
 import { getPrisma } from "@/lib/prisma";
 import { requireRoot } from "@/lib/session";
-import { createAdminAccount, updateAdminAccount } from "@/server/actions/admins";
+import { createAdminAccount } from "@/server/actions/admins";
 
 export const instant = false;
 
@@ -47,7 +47,7 @@ export default async function AdminsPage({
         <div className="md:col-span-2"><SubmitButton label={tx(locale, "계정 만들기", "Create account")} pendingLabel={tx(locale, "저장 중", "Saving")} /></div>
       </ActionForm>
       <div className="panel overflow-x-auto">
-        <table className="data-table">
+        <table className="data-table admin-table">
           <thead>
             <tr>
               <th>{tx(locale, "아이디", "ID")}</th>
@@ -68,14 +68,16 @@ export default async function AdminsPage({
                 <td>{admin.role === "ROOT" ? "ROOT" : tx(locale, "관리자", "Admin")}</td>
                 <td>{admin.isActive ? tx(locale, "활성", "Active") : tx(locale, "비활성", "Inactive")}</td>
                 <td className="tabular-nums">{formatKolkataDateTime(admin.createdAt, locale)}</td>
-                <td className="text-right">
-                  {admin.role === "ROOT" ? (
-                    <span className="text-xs text-muted">{tx(locale, "보호됨", "Protected")}</span>
-                  ) : (
-                    <Link className="btn btn-secondary btn-small" href={`/admin/admins/${admin.id}`}>
-                      {tx(locale, "수정", "Edit")}
-                    </Link>
-                  )}
+                <td>
+                  <div className="admin-table-actions">
+                    {admin.role === "ROOT" ? (
+                      <span className="text-xs text-muted">{tx(locale, "보호됨", "Protected")}</span>
+                    ) : (
+                      <Link className="btn btn-secondary btn-small" href={`/admin/admins/${admin.id}`}>
+                        {tx(locale, "수정", "Edit")}
+                      </Link>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}

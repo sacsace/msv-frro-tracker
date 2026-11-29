@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { Notice, PageHeader } from "@/components/chrome";
 import { getLocale } from "@/lib/locale";
@@ -38,9 +39,9 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="grid gap-4">
-      <PageHeader locale={locale} eyebrow={tx(locale, "MSV 관리", "MSV admin")} title={tx(locale, "회사", "Companies")} action={<Link className="btn" href="/admin/companies/new">{tx(locale, "회사 등록", "Add company")}</Link>} />
+      <PageHeader locale={locale} eyebrow={tx(locale, "MSV 관리", "MSV admin")} title={tx(locale, "회사 관리", "Company management")} action={<Link className="btn" href="/admin/companies/new">{tx(locale, "회사 등록", "Add company")}</Link>} />
       <Notice locale={locale} code={query.notice} />
-      <form action="/admin/companies" method="get" className="panel flex flex-wrap items-end gap-2 p-3">
+      <Form action="/admin/companies" scroll={false} key={JSON.stringify([search, sort.key, direction])} className="panel flex flex-wrap items-end gap-2 p-3">
         <input type="hidden" name="sort" value={sort.key} />
         <input type="hidden" name="direction" value={direction} />
         <label className="field min-w-0 flex-1 sm:max-w-sm">
@@ -48,8 +49,8 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
           <input name="q" type="search" className="control" defaultValue={search} suppressHydrationWarning />
         </label>
         <button className="btn" type="submit">{tx(locale, "검색", "Search")}</button>
-        {search && <Link className="btn btn-secondary" href={listHref(sort.key, direction, "")}>{tx(locale, "초기화", "Clear")}</Link>}
-      </form>
+        {search && <Link className="btn btn-secondary" href={listHref(sort.key, direction, "")} scroll={false}>{tx(locale, "초기화", "Clear")}</Link>}
+      </Form>
       <p className="text-sm text-muted">
         {tx(locale, "전체 회사", "Total companies")} · {companies.length}
         {search && <>{" / "}{tx(locale, "검색 결과", "Search results")} · {rows.length}</>}
@@ -67,7 +68,7 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
                   const order = current && direction === "asc" ? "desc" : "asc";
                   return (
                     <th key={column.key} scope="col" className={column.key === "name" ? "company-name-column" : undefined} aria-sort={current ? (direction === "asc" ? "ascending" : "descending") : undefined}>
-                      <Link className="inline-flex items-center gap-1.5 hover:text-navy hover:underline" href={listHref(column.key, order, search)}>
+                      <Link className="inline-flex items-center gap-1.5 hover:text-navy hover:underline" href={listHref(column.key, order, search)} scroll={false}>
                         {column.label}
                         <span aria-hidden="true">{current ? (direction === "asc" ? "↑" : "↓") : "↕"}</span>
                       </Link>

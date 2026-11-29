@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { ExpiryBadge, StatusBadge } from "@/components/badges";
 import { isCompletedCase, isCustomerAction, PROGRESS_STAGES, SERVICE_TYPES, summarizeCases } from "@/lib/domain/cases";
@@ -103,7 +104,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </article>
         ))}
       </section>
-      <form className="panel grid items-end gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[repeat(5,minmax(0,1fr))_auto]" method="get">
+      <Form className="panel grid items-end gap-3 p-4 sm:grid-cols-2 xl:grid-cols-[repeat(5,minmax(0,1fr))_auto]" action="/dashboard" scroll={false} key={JSON.stringify([name, serviceType, stage, action, sort])}>
         <label className="field"><span>{tx(locale, "신청자 이름", "Applicant")}</span><input className="control" type="search" name="name" defaultValue={name} /></label>
         <label className="field">
           <span>{tx(locale, "업무 유형", "Service")}</span>
@@ -134,10 +135,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </select>
         </label>
         <div className="flex flex-wrap gap-2 sm:justify-end">
-          {(hasFilters || sort !== "updated-desc") && <Link className="btn btn-secondary" href="/dashboard">{tx(locale, "초기화", "Clear")}</Link>}
+          {(hasFilters || sort !== "updated-desc") && <Link className="btn btn-secondary" href="/dashboard" scroll={false}>{tx(locale, "초기화", "Clear")}</Link>}
           <button className="btn" type="submit">{tx(locale, "검색", "Search")}</button>
         </div>
-      </form>
+      </Form>
       {hasFilters && <p className="text-sm text-muted">{tx(locale, "검색 결과", "Search results")} · {applications.length}</p>}
       {applications.length === 0 ? (
         <p className="panel p-8 text-center text-muted">{tx(locale, "표시할 신청 건이 없습니다.", "There are no cases to show.")}</p>

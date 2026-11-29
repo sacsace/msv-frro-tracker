@@ -37,9 +37,9 @@ export const contactSchema = z.object({
 
 export const applicantSchema = z.object({
   companyId: z.string().trim().min(1),
-  listNo: z.string().trim().max(40).transform((value) => (value === "" ? null : value)),
   fullName: z.string().trim().min(1).max(160),
   englishName: z.string().trim().max(160).transform((value) => (value === "" ? null : value)),
+  passportNumber: z.string().trim().max(40).transform((value) => value || null),
   nationality: z.string().trim().min(1).max(120),
   rosterNote: z.string().trim().max(2000).transform((value) => (value === "" ? null : value)),
   msvOwnerId: z.string().trim().transform((value) => (value === "" ? null : value)),
@@ -48,12 +48,19 @@ export const applicantSchema = z.object({
 
 export const visaSchema = z.object({
   visaType: z.string().trim().max(120).transform((value) => (value === "" ? null : value)),
+  startsOn: optionalDate,
   expiresOn: optionalDate,
   frroValidFrom: optionalDate,
   frroValidTo: optionalDate,
   isCurrent: z.boolean(),
   notificationsEnabled: z.boolean(),
-});
+}).refine(({ startsOn, expiresOn }) => !startsOn || !expiresOn || startsOn <= expiresOn);
+
+export const initialVisaSchema = z.object({
+  visaType: z.string().trim().min(1).max(120),
+  startsOn: z.string().trim().refine(isIsoDate),
+  expiresOn: z.string().trim().refine(isIsoDate),
+}).refine(({ startsOn, expiresOn }) => startsOn <= expiresOn);
 
 export const applicationSchema = z.object({
   companyId: z.string().trim().min(1),
@@ -84,7 +91,7 @@ export const statusChangeSchema = z.object({
     .refine((value) => value === null || ACTION_PARTIES.includes(value as (typeof ACTION_PARTIES)[number])),
   nextActionDueOn: optionalDate,
   expectedCompletionOn: optionalDate,
-  note: z.string().trim().min(1).max(4000),
+  note: z.string().trim().max(4000),
   isCustomerVisible: z.boolean(),
 });
 

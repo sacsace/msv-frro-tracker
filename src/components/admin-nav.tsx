@@ -7,10 +7,10 @@ import { tx, type Locale } from "@/lib/i18n";
 
 const links = [
   ["/admin", "대시보드", "Dashboard"],
-  ["/admin/companies", "회사", "Companies"],
-  ["/admin/applicants", "신청자", "Applicants"],
-  ["/admin/applications", "신청 건", "Applications"],
-  ["/admin/notifications", "이메일", "Email"],
+  ["/admin/companies", "회사 관리", "Company management"],
+  ["/admin/applicants", "신청자 관리", "Applicant management"],
+  ["/admin/applications", "FRRO 진행 상황", "FRRO progress"],
+  ["/admin/notifications", "시스템 설정", "System settings"],
   ["/admin/admins", "관리자", "Admins"],
 ] as const;
 

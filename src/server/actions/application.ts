@@ -157,6 +157,7 @@ export async function changeApplicationStatus(_prev: FormState, formData: FormDa
   if (!parsed.success || !id) return { error: invalid(guardResult.locale) };
   const current = await getPrisma().application.findUnique({ where: { id } });
   if (!current) return { error: invalid(guardResult.locale) };
+  const note = parsed.data.note || tx(guardResult.locale, "진행 정보 업데이트", "Progress information updated");
   try {
     await getPrisma().$transaction([
       getPrisma().application.update({
@@ -176,8 +177,8 @@ export async function changeApplicationStatus(_prev: FormState, formData: FormDa
         data: {
           applicationId: id,
           occurredAt: new Date(),
-          title: parsed.data.note.slice(0, 200),
-          body: parsed.data.note,
+          title: note.slice(0, 200),
+          body: note,
           kind: "STATUS_CHANGE",
           stage: parsed.data.stage,
           fromStage: current.stage,
@@ -360,14 +361,14 @@ export async function uploadDocument(_prev: FormState, formData: FormData): Prom
   if (!guardResult.session) return { error: guardResult.error };
   const applicationId = field(formData, "applicationId");
   const documentId = field(formData, "documentId");
+  const file = formData.get("file");
   const parsed = documentMetaSchema.safeParse({
-    title: field(formData, "title"),
+    title: field(formData, "title").trim() || (file instanceof File ? file.name.slice(0, 200) : ""),
     category: field(formData, "category"),
     description: field(formData, "description"),
     submittedOn: field(formData, "submittedOn"),
     isCustomerVisible: checked(formData, "isCustomerVisible"),
   });
-  const file = formData.get("file");
   if (!parsed.success || !applicationId || !(file instanceof File)) return { error: invalid(guardResult.locale) };
   const application = await getPrisma().application.findUnique({ where: { id: applicationId }, select: { id: true, companyId: true } });
   if (!application) return { error: invalid(guardResult.locale) };
@@ -394,9 +395,9 @@ export async function uploadDocument(_prev: FormState, formData: FormData): Prom
   const storageKey = `companies/${application.companyId}/applications/${application.id}/documents/${existing?.id ?? "new"}/v${versionNumber}/${randomToken(8)}-${safeStorageName(file.name)}`;
   try {
     await putPrivateObject({ key: storageKey, body: bytes, contentType: inspected.mimeType });
-    await getPrisma().$transaction(async (tx) => {
+    await getPrisma().$transaction(async (db) => {
       const document = existing
-        ? await tx.document.update({
+        ? await db.document.update({
             where: { id: existing.id },
             data: {
               title: parsed.data.title,
@@ -404,7 +405,7 @@ export async function uploadDocument(_prev: FormState, formData: FormData): Prom
               description: parsed.data.description,
             },
           })
-        : await tx.document.create({
+        : await db.document.create({
             data: {
               applicationId,
               title: parsed.data.title,
@@ -413,9 +414,9 @@ export async function uploadDocument(_prev: FormState, formData: FormData): Prom
             },
           });
       if (existing) {
-        await tx.documentVersion.updateMany({ where: { documentId: document.id, isLatest: true }, data: { isLatest: false } });
+        await db.documentVersion.updateMany({ where: { documentId: document.id, isLatest: true }, data: { isLatest: false } });
       }
-      await tx.documentVersion.create({
+      const version = await db.documentVersion.create({
         data: {
           documentId: document.id,
           versionNumber,
@@ -429,14 +430,52 @@ export async function uploadDocument(_prev: FormState, formData: FormData): Prom
           uploadedByAdminId: guardResult.session.adminUserId,
         },
       });
-    });
-    await writeAudit({
-      adminUserId: guardResult.session.adminUserId,
-      action: existing ? "DOCUMENT_REPLACE" : "DOCUMENT_UPLOAD",
-      entityType: "Application",
-      entityId: applicationId,
-      ipAddress: guardResult.ip,
-      metadata: { mimeType: inspected.mimeType, sizeBytes: bytes.byteLength, versionNumber, visible: parsed.data.isCustomerVisible },
+      if (!existing && parsed.data.category === "SUBMITTED") {
+        const current = await db.application.findUniqueOrThrow({
+          where: { id: applicationId },
+          select: { stage: true, status: true, isArchived: true },
+        });
+        const requestedStage = checked(formData, "markAdditionalSubmitted");
+        const nextStage = "ADDITIONAL_DOCUMENTS_SUBMITTED";
+        const nextStatus = current.status === "ADDITIONAL_DOCUMENTS" ? "ON_TRACK" : current.status;
+        const mayAdvance = !current.isArchived && current.status !== "REJECTED" && current.status !== "CANCELLED" &&
+          (current.stage === "APPLICATION_RECEIVED" || current.stage === "FRRO_REVIEW");
+        const changed = requestedStage && mayAdvance
+          ? await db.application.updateMany({
+              where: { id: applicationId, isArchived: false, stage: current.stage, status: current.status },
+              data: { stage: nextStage, status: nextStatus },
+            })
+          : null;
+        const advanced = changed?.count === 1;
+        if (!advanced) await db.application.update({ where: { id: applicationId }, data: { updatedAt: new Date() } });
+        await db.progressEvent.create({
+          data: {
+            applicationId,
+            occurredAt: new Date(),
+            title: advanced
+              ? tx(guardResult.locale, "추가 서류 제출", "Additional documents submitted")
+              : tx(guardResult.locale, "제출 서류 등록", "Submitted document recorded"),
+            body: document.title,
+            kind: advanced ? "STATUS_CHANGE" : "UPDATE",
+            stage: advanced ? nextStage : null,
+            fromStage: advanced ? current.stage : null,
+            toStage: advanced ? nextStage : null,
+            fromStatus: advanced ? current.status : null,
+            toStatus: advanced ? nextStatus : null,
+            isCustomerVisible: parsed.data.isCustomerVisible,
+            createdByAdminId: guardResult.session.adminUserId,
+            attachments: { create: [{ documentVersionId: version.id }] },
+          },
+        });
+      }
+      await writeAudit({
+        adminUserId: guardResult.session.adminUserId,
+        action: existing ? "DOCUMENT_REPLACE" : "DOCUMENT_UPLOAD",
+        entityType: "Application",
+        entityId: applicationId,
+        ipAddress: guardResult.ip,
+        metadata: { mimeType: inspected.mimeType, sizeBytes: bytes.byteLength, versionNumber, visible: parsed.data.isCustomerVisible },
+      }, db);
     });
   } catch (error) {
     await deletePrivateObject(storageKey).catch(() => undefined);

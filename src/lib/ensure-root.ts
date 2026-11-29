@@ -3,6 +3,7 @@ import { hashPassword } from "@/lib/password";
 import { getPrisma } from "@/lib/prisma";
 
 const ROOT_LOGIN_ID = "root";
+const ROOT_EMAIL = "lee@msventures.in";
 const LOCAL_ROOT_PASSWORD = "admin123";
 
 export async function ensureRootAdmin(prisma: Pick<Prisma.TransactionClient, "adminUser"> = getPrisma()): Promise<void> {
@@ -25,6 +26,7 @@ export async function ensureRootAdmin(prisma: Pick<Prisma.TransactionClient, "ad
     update: {},
     create: {
       loginId: ROOT_LOGIN_ID,
+      email: ROOT_EMAIL,
       name: "Root",
       role: "ROOT",
       isActive: true,

@@ -1,7 +1,7 @@
 import { PageHeader } from "@/components/chrome";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { LinkedRecords } from "@/components/linked-records";
-import { ACTION_PARTIES, SERVICE_TYPES } from "@/lib/domain/cases";
+import { ACTION_PARTIES, REGISTRATION_SERVICE_TYPES } from "@/lib/domain/cases";
 import { formatIsoDate, utcDateToIso } from "@/lib/domain/dates";
 import { getLocale } from "@/lib/locale";
 import { partyLabel, serviceLabel, tx } from "@/lib/i18n";
@@ -11,14 +11,19 @@ import { saveApplication } from "@/server/actions/application";
 
 export const instant = false;
 
-export default async function NewApplicationPage() {
-  const [locale, session] = await Promise.all([getLocale(), requireAdmin()]);
+export default async function NewApplicationPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ applicantId?: string | string[] }>;
+}) {
+  const [locale, session, query] = await Promise.all([getLocale(), requireAdmin(), searchParams]);
   const [companies, applicants, visas, admins] = await Promise.all([
     getPrisma().company.findMany({ where: { deletedAt: null }, orderBy: { publicName: "asc" }, select: { id: true, publicName: true } }),
-    getPrisma().applicant.findMany({ where: { deletedAt: null, company: { deletedAt: null } }, orderBy: { fullName: "asc" }, select: { id: true, companyId: true, fullName: true } }),
+    getPrisma().applicant.findMany({ where: { deletedAt: null, company: { deletedAt: null } }, orderBy: { fullName: "asc" }, select: { id: true, companyId: true, fullName: true, englishName: true } }),
     getPrisma().visaRecord.findMany({ where: { applicant: { deletedAt: null, company: { deletedAt: null } } }, orderBy: { createdAt: "desc" }, select: { id: true, applicantId: true, visaType: true, expiresOn: true, isCurrent: true } }),
     getPrisma().adminUser.findMany({ where: { isActive: true, role: "ADMIN" }, select: { id: true, name: true } }),
   ]);
+  const applicant = applicants.find((item) => item.id === query.applicantId);
   return (
     <div>
       <PageHeader locale={locale} title={tx(locale, "신청 건 등록", "Add application")} />
@@ -33,12 +38,12 @@ export default async function NewApplicationPage() {
             applicantId: visa.applicantId,
             label: `${visa.visaType || tx(locale, "비자", "Visa")}${visa.expiresOn ? ` · ${formatIsoDate(utcDateToIso(visa.expiresOn), locale)}` : ""}${visa.isCurrent ? "" : ` · ${tx(locale, "종료", "Ended")}`}`,
           }))}
-          defaults={{ companyId: "", applicantId: "", visaRecordId: "" }}
+          defaults={{ companyId: applicant?.companyId ?? "", applicantId: applicant?.id ?? "", visaRecordId: "" }}
         />
         <label className="field">
           <span>{tx(locale, "업무 유형", "Service")}</span>
           <select className="control" name="serviceType" required>
-            {SERVICE_TYPES.map((value) => <option key={value} value={value}>{serviceLabel(locale, value)}</option>)}
+            {REGISTRATION_SERVICE_TYPES.map((value) => <option key={value} value={value}>{serviceLabel(locale, value)}</option>)}
           </select>
         </label>
         <label className="field"><span>{tx(locale, "담당 FRRO 사무소", "FRRO office")}</span><input className="control" name="frroOffice" /></label>

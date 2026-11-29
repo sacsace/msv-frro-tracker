@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { utcDateToIso } from "@/lib/domain/dates";
+import { dateToUtcNoon, utcDateToIso } from "@/lib/domain/dates";
 import { isEmailAddress } from "@/lib/domain/recipients";
 import { writeAudit } from "@/lib/audit";
 import { clientIp } from "@/lib/env";
@@ -13,7 +13,7 @@ import { tx } from "@/lib/i18n";
 import { getPrisma } from "@/lib/prisma";
 import { csrfMatches, requireAdmin } from "@/lib/session";
 import { cancelUnsentForVisa } from "@/server/reminders";
-import { applicantSchema, checked, field, visaSchema } from "@/lib/validation";
+import { applicantSchema, checked, field, initialVisaSchema, visaSchema } from "@/lib/validation";
 
 async function guard(formData: FormData) {
   const locale = await getLocale();
@@ -39,15 +39,16 @@ function emailLines(value: string): string[] {
 
 export async function saveApplicant(_prev: FormState, formData: FormData): Promise<FormState> {
   const guardResult = await guard(formData);
-  if (!guardResult.session) return { error: guardResult.error };
+  const session = guardResult.session;
+  if (!session) return { error: guardResult.error };
   const id = field(formData, "applicantId");
   const overrides = emailLines(field(formData, "overrideNotificationEmails"));
   if (overrides.some((email) => !isEmailAddress(email))) return { error: invalid(guardResult.locale) };
   const parsed = applicantSchema.safeParse({
     companyId: field(formData, "companyId"),
-    listNo: field(formData, "listNo"),
     fullName: field(formData, "fullName"),
     englishName: field(formData, "englishName"),
+    passportNumber: field(formData, "passportNumber"),
     nationality: field(formData, "nationality"),
     rosterNote: field(formData, "rosterNote"),
     msvOwnerId: field(formData, "msvOwnerId"),
@@ -57,27 +58,59 @@ export async function saveApplicant(_prev: FormState, formData: FormData): Promi
   const company = await getPrisma().company.findUnique({ where: { id: parsed.data.companyId, deletedAt: null }, select: { id: true } });
   if (!company) return { error: invalid(guardResult.locale) };
   try {
-    const saved = id
-      ? await getPrisma().applicant.update({
-          where: { id, deletedAt: null, company: { deletedAt: null } },
-          data: {
-            listNo: parsed.data.listNo,
-            fullName: parsed.data.fullName,
-            englishName: parsed.data.englishName,
-            nationality: parsed.data.nationality,
-            rosterNote: parsed.data.rosterNote,
-            msvOwnerId: parsed.data.msvOwnerId,
-            overrideNotificationEmails: parsed.data.overrideNotificationEmails,
-          },
-        })
-      : await getPrisma().applicant.create({ data: parsed.data });
-    await writeAudit({
-      adminUserId: guardResult.session.adminUserId,
-      action: id ? "APPLICANT_UPDATE" : "APPLICANT_CREATE",
-      entityType: "Applicant",
-      entityId: saved.id,
-      ipAddress: guardResult.ip,
+    const applicantData = parsed.data;
+    const initialVisa = id ? null : initialVisaSchema.safeParse({
+      visaType: field(formData, "visaType"),
+      startsOn: field(formData, "startsOn"),
+      expiresOn: field(formData, "expiresOn"),
     });
+    if (initialVisa && (!initialVisa.success || !applicantData.englishName || !applicantData.passportNumber || !applicantData.msvOwnerId || !overrides.length)) {
+      return { error: invalid(guardResult.locale) };
+    }
+    const saved = await getPrisma().$transaction(async (db) => {
+      const { companyId, ...profile } = applicantData;
+      let applicant;
+      if (id) {
+        applicant = await db.applicant.update({
+          where: { id, deletedAt: null, company: { deletedAt: null } },
+          data: profile,
+        });
+      } else if (initialVisa?.success) {
+        const owner = await db.adminUser.findFirst({
+          where: { id: profile.msvOwnerId ?? "", role: "ADMIN", isActive: true },
+          select: { id: true },
+        });
+        if (!owner) return null;
+        const activeCompany = await db.$queryRaw<{ id: string }[]>`
+          SELECT "id" FROM "Company"
+          WHERE "id" = ${companyId} AND "deletedAt" IS NULL
+          FOR UPDATE
+        `;
+        if (!activeCompany.length) return null;
+        const [roster] = await db.$queryRaw<{ listNo: string }[]>`
+          SELECT (COALESCE(MAX(substring(btrim("listNo") from '^[0-9]+')::numeric), 0) + 1)::text AS "listNo"
+          FROM "Applicant"
+          WHERE "companyId" = ${companyId}
+        `;
+        const { visaType, startsOn, expiresOn } = initialVisa.data;
+        applicant = await db.applicant.create({
+          data: {
+            companyId, ...profile, listNo: roster.listNo,
+            visas: { create: { visaType, startsOn: dateToUtcNoon(startsOn), expiresOn: dateToUtcNoon(expiresOn) } },
+          },
+        });
+      }
+      if (!applicant) return null;
+      await writeAudit({
+        adminUserId: session.adminUserId,
+        action: id ? "APPLICANT_UPDATE" : "APPLICANT_CREATE",
+        entityType: "Applicant",
+        entityId: applicant.id,
+        ipAddress: guardResult.ip,
+      }, db);
+      return applicant;
+    });
+    if (!saved) return { error: invalid(guardResult.locale) };
     revalidatePath("/admin/applicants");
     redirect(`/admin/applicants/${saved.id}?notice=saved`);
   } catch (error) {
@@ -128,6 +161,7 @@ export async function saveVisa(_prev: FormState, formData: FormData): Promise<Fo
   const visaId = field(formData, "visaId");
   const parsed = visaSchema.safeParse({
     visaType: field(formData, "visaType"),
+    startsOn: field(formData, "startsOn"),
     expiresOn: field(formData, "expiresOn"),
     frroValidFrom: field(formData, "frroValidFrom"),
     frroValidTo: field(formData, "frroValidTo"),
@@ -135,18 +169,33 @@ export async function saveVisa(_prev: FormState, formData: FormData): Promise<Fo
     notificationsEnabled: checked(formData, "notificationsEnabled"),
   });
   if (!parsed.success || !applicantId) return { error: invalid(guardResult.locale) };
-  const applicant = await getPrisma().applicant.findUnique({ where: { id: applicantId, deletedAt: null, company: { deletedAt: null } }, select: { id: true } });
-  if (!applicant) return { error: invalid(guardResult.locale) };
-  const previous = visaId
-    ? await getPrisma().visaRecord.findFirst({ where: { id: visaId, applicantId } })
-    : null;
-  if (visaId && !previous) return { error: invalid(guardResult.locale) };
-  const previousExpiry = previous?.expiresOn ? utcDateToIso(previous.expiresOn) : null;
-  const expiryChanged = previousExpiry !== parsed.data.expiresOn;
   try {
     await getPrisma().$transaction(async (tx) => {
+      const applicant = await tx.$queryRaw<{ id: string }[]>`
+        SELECT a."id" FROM "Applicant" a
+        JOIN "Company" c ON c."id" = a."companyId"
+        WHERE a."id" = ${applicantId} AND a."deletedAt" IS NULL AND c."deletedAt" IS NULL
+        FOR UPDATE OF a
+      `;
+      if (!applicant.length) throw new Error("Applicant not found");
+      const previous = visaId ? await tx.visaRecord.findFirst({ where: { id: visaId, applicantId } }) : null;
+      if (visaId && !previous) throw new Error("Visa not found");
+      const previousExpiry = previous?.expiresOn ? utcDateToIso(previous.expiresOn) : null;
+      const expiryChanged = previousExpiry !== parsed.data.expiresOn;
+      if (parsed.data.isCurrent) {
+        const ended = await tx.visaRecord.findMany({
+          where: { applicantId, isCurrent: true, id: { not: visaId } },
+          select: { id: true },
+        });
+        await tx.visaRecord.updateMany({
+          where: { id: { in: ended.map((visa) => visa.id) } },
+          data: { isCurrent: false, endedAt: new Date() },
+        });
+        for (const visa of ended) await cancelUnsentForVisa(visa.id, tx);
+      }
       const data = {
         visaType: parsed.data.visaType,
+        startsOn: parsed.data.startsOn ? dateToUtcNoon(parsed.data.startsOn) : null,
         expiresOn: parsed.data.expiresOn ? new Date(`${parsed.data.expiresOn}T00:00:00.000Z`) : null,
         frroValidFrom: parsed.data.frroValidFrom ? new Date(`${parsed.data.frroValidFrom}T00:00:00.000Z`) : null,
         frroValidTo: parsed.data.frroValidTo ? new Date(`${parsed.data.frroValidTo}T00:00:00.000Z`) : null,
@@ -157,18 +206,6 @@ export async function saveVisa(_prev: FormState, formData: FormData): Promise<Fo
       const saved = previous
         ? await tx.visaRecord.update({ where: { id: previous.id }, data })
         : await tx.visaRecord.create({ data: { applicantId, ...data } });
-      if (parsed.data.isCurrent) {
-        const previous = await tx.visaRecord.findMany({
-          where: { applicantId, isCurrent: true, id: { not: saved.id } },
-          select: { id: true },
-        });
-        if (previous.length > 0) {
-          await tx.visaRecord.updateMany({
-            where: { id: { in: previous.map((visa) => visa.id) } },
-            data: { isCurrent: false, endedAt: new Date() },
-          });
-        }
-      }
       if (expiryChanged || !parsed.data.isCurrent || !parsed.data.notificationsEnabled || !parsed.data.expiresOn) {
         await tx.emailDelivery.updateMany({
           where: {
@@ -180,13 +217,6 @@ export async function saveVisa(_prev: FormState, formData: FormData): Promise<Fo
         });
       }
     });
-    if (parsed.data.isCurrent) {
-      const ended = await getPrisma().visaRecord.findMany({
-        where: { applicantId, isCurrent: false },
-        select: { id: true },
-      });
-      for (const visa of ended) await cancelUnsentForVisa(visa.id);
-    }
     await writeAudit({
       adminUserId: guardResult.session.adminUserId,
       action: visaId ? "VISA_UPDATE" : "VISA_CREATE",

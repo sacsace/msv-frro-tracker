@@ -29,16 +29,22 @@ export function cookieSecure(): boolean {
 
 export type EmailRuntime = {
   mode: "preview" | "live";
+  gmail: { user: string; password: string | null } | null;
   apiKey: string | null;
   apiUrl: string;
   from: string;
   replyTo: string | null;
   allowlist: string[];
+  connectionTestAllowlist: string[];
 };
 
 export function emailRuntime(): EmailRuntime {
   const apiKey = process.env.EMAIL_API_KEY?.trim() || null;
-  const forcedPreview = process.env.EMAIL_MODE === "preview" || !apiKey;
+  const gmail = process.env.EMAIL_PROVIDER === "gmail" ? {
+    user: process.env.GMAIL_SMTP_USER?.trim() || "mvsystem.noreply@gmail.com",
+    password: process.env.GMAIL_SMTP_APP_PASSWORD?.replace(/\s/g, "") || null,
+  } : null;
+  const forcedPreview = process.env.EMAIL_MODE === "preview" || !(gmail ? gmail.password : apiKey);
   const allowlist = (process.env.EMAIL_TEST_ALLOWLIST ?? "")
     .split(",")
     .map((value) => value.trim().toLowerCase())
@@ -46,10 +52,15 @@ export function emailRuntime(): EmailRuntime {
   return {
     mode: forcedPreview ? "preview" : "live",
     apiKey,
+    gmail,
     apiUrl: process.env.EMAIL_API_URL?.trim() || "https://api.resend.com/emails",
-    from: process.env.EMAIL_FROM?.trim() || "MSV FRRO Tracker <notifications@example.com>",
-    replyTo: process.env.EMAIL_REPLY_TO?.trim() || null,
+    from: process.env.EMAIL_FROM?.trim() || (gmail ? `MSV FRRO Tracker <${gmail.user}>` : "MSV FRRO Tracker <notifications@example.com>"),
+    replyTo: process.env.EMAIL_REPLY_TO?.trim() || (gmail ? "lee@msventures.in, msventures.017@gmail.com" : null),
     allowlist,
+    connectionTestAllowlist: [...new Set([
+      ...allowlist,
+      ...(process.env.EMAIL_CONNECTION_TEST_ALLOWLIST ?? "").split(",").map((value) => value.trim().toLowerCase()).filter(Boolean),
+    ])],
   };
 }
 

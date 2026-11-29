@@ -13,7 +13,7 @@ export default async function PortalLayout({ children }: { children: React.React
     <div className="mx-auto flex min-h-screen w-full max-w-[86.4rem] flex-col gap-6 px-4 py-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <a href="/dashboard" className="text-xl font-bold text-navy">MSV FRRO Tracker System</a>
+          <Link href="/dashboard" className="text-xl font-bold text-navy">MSV FRRO Tracker System</Link>
           <p className="text-sm text-muted">{session.companyName}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">

@@ -73,3 +73,15 @@ npm test
 비밀번호는 scrypt로 해시합니다. 세션 토큰은 원문이 아니라 `SESSION_SECRET`을 포함한 해시만 저장합니다. 쿠키는 HttpOnly, SameSite=Lax이며 운영 환경에서는 Secure입니다. 변경 요청은 CSRF 토큰과 Next.js의 Origin 검사를 함께 사용합니다. 고객 조회는 세션의 회사 ID로 다시 제한하며, 내부 메모와 비공개 서류 메타데이터는 고객 쿼리에서 제외합니다.
 
 Railway 운영에서 ROOT와 회사 한 곳을 초기화하려면 운영 앱 서비스에 `INITIAL_COMPANY_NAME`과 서로 다른 `ROOT_INITIAL_PASSWORD`, `INITIAL_COMPANY_PASSWORD`를 설정하고, DB 마이그레이션 이후 `npm run admin:bootstrap-production`을 실행합니다. 이 명령은 신청자나 데모 데이터를 생성하지 않습니다. 기존 계정의 비밀번호 및 기존 회사 설정을 보존합니다. 성공 후 초기화용 비밀번호 변수는 제거합니다.
+
+### Railway DB 준비 상태
+
+앱 서비스의 배포 전 명령에 `npm run db:migrate`를 지정하고, 상태 확인 경로를 `/api/health`로 지정합니다. DB 연결이 끊기거나 필요한 테이블 또는 컬럼이 없으면 상태 확인에서 HTTP 503을 반환합니다.
+
+현재 비자를 신청자별 한 건으로 제한하는 마이그레이션이 포함되어 있습니다. 기존 DB에 한 신청자의 현재 비자가 여러 건이면 적용이 중단됩니다. 해당 신청자의 현재 비자를 확인한 다음 마이그레이션을 적용합니다.
+
+### Gmail 발송 설정
+
+Gmail을 사용하려면 앱 환경에 `EMAIL_PROVIDER=gmail`, `GMAIL_SMTP_USER`, `GMAIL_SMTP_APP_PASSWORD`, `EMAIL_MODE=live`를 설정합니다. 개발 환경의 일반 발송은 `EMAIL_TEST_ALLOWLIST`에 지정한 수신 주소로 제한됩니다. 메일 연결 테스트에만 허용할 주소는 `EMAIL_CONNECTION_TEST_ALLOWLIST`에 추가합니다. Railway의 SMTP 연결은 Pro 이상에서 사용할 수 있습니다.
+
+ROOT는 시스템 설정에서 회신 주소를 쉼표로 구분해 저장할 수 있습니다. 관리자도 연결 테스트를 실행할 수 있습니다. HTTPS 메일 공급자의 API 키를 화면에서 저장하려면 세션 비밀값과 별개인 32자 이상의 `MAIL_SETTINGS_ENCRYPTION_KEY`를 설정합니다. 이전에 세션 비밀값으로 저장한 API 키는 해당 비밀값을 바꾸기 전에 같은 API 키를 다시 저장하면 새 키로 암호화됩니다.

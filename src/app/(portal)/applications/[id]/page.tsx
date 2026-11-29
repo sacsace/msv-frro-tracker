@@ -70,7 +70,12 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
   if (!application) notFound();
   const today = kolkataToday(now);
   const expires = application.visa?.expiresOn ? utcDateToIso(application.visa.expiresOn) : null;
-  const currentIndex = PROGRESS_STAGES.indexOf(application.stage);
+  const submissionStage = "ADDITIONAL_DOCUMENTS_SUBMITTED";
+  const showSubmissionStage = application.stage === submissionStage || application.events.some(
+    (event) => event.stage === submissionStage || event.fromStage === submissionStage || event.toStage === submissionStage,
+  );
+  const timelineStages = PROGRESS_STAGES.filter((stage) => stage !== submissionStage || showSubmissionStage);
+  const currentIndex = timelineStages.indexOf(application.stage);
 
   return (
     <div className="grid gap-5">
@@ -92,8 +97,8 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
             <Info label={tx(locale, "조치 기한", "Action due")} value={formatIsoDate(utcDateToIso(application.nextActionDueOn), locale)} />
           ) : null}
         </div>
-        <ol className="grid gap-2 md:grid-cols-6">
-          {PROGRESS_STAGES.map((stage, index) => (
+        <ol className={`grid gap-2 sm:grid-cols-3 ${showSubmissionStage ? "lg:grid-cols-7" : "lg:grid-cols-6"}`}>
+          {timelineStages.map((stage, index) => (
             <li key={stage} className={`rounded-xl border px-3 py-2 text-sm ${index === currentIndex ? "border-navy bg-navy text-white" : index < currentIndex ? "border-blue bg-blue/5 text-navy" : "border-line text-muted"}`}>
               <span className="block text-xs">{index + 1}</span>
               {stageLabel(locale, stage)}

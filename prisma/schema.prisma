@@ -27,6 +27,7 @@ enum ServiceType {
   VISA_EXTENSION
   VISA_CONVERSION
   EXIT_PERMIT
+  ADDRESS_CHANGE
   OTHER
 }
 
@@ -35,6 +36,7 @@ enum ProgressStage {
   DOCUMENTS_UNDER_REVIEW
   APPLICATION_RECEIVED
   FRRO_REVIEW
+  ADDITIONAL_DOCUMENTS_SUBMITTED
   APPROVED
   COMPLETED
 }
@@ -161,6 +163,7 @@ model Applicant {
   listNo                     String?
   fullName                   String
   englishName                String?
+  passportNumber             String?
   nationality                String
   rosterNote                 String?
   deletedAt                  DateTime?
@@ -184,6 +187,7 @@ model VisaRecord {
   id                   String    @id @default(cuid())
   applicantId          String
   visaType             String?
+  startsOn             DateTime? @db.Date
   expiresOn            DateTime? @db.Date
   frroValidFrom        DateTime? @db.Date
   frroValidTo          DateTime? @db.Date
@@ -428,4 +432,12 @@ model SchedulerLock {
   owner       String
   lockedUntil DateTime
   updatedAt   DateTime @updatedAt
+}
+
+model MailSettings {
+  id              String  @id
+  live            Boolean @default(false)
+  from            String
+  replyTo         String?
+  encryptedApiKey String?
 }
