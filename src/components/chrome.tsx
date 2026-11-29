@@ -22,13 +22,10 @@ export function LocaleSwitch({ locale }: { locale: Locale }) {
 
 export function SiteFooter({ locale }: { locale: Locale }) {
   return (
-    <p className="text-sm leading-6 text-muted">
-      {tx(
-        locale,
-        "본 서비스는 MSV 고객용 FRRO 업무 진행 확인 화면입니다.",
-        "This is an MSV client service for checking FRRO case progress.",
-      )}
-    </p>
+    <footer className="site-footer">
+      <p className="site-footer-company">Minsub Ventures Private Limited</p>
+      <p>{tx(locale, "FRRO 신청 진행 조회 서비스", "FRRO case tracking service")}</p>
+    </footer>
   );
 }
 
