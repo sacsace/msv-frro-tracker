@@ -17,8 +17,8 @@ export async function ensureRootAdmin(prisma: Pick<Prisma.TransactionClient, "ad
 
   const deployed = process.env.NODE_ENV === "production" || Boolean(process.env.RAILWAY_ENVIRONMENT_ID);
   const password = process.env.ROOT_INITIAL_PASSWORD || (deployed ? "" : LOCAL_ROOT_PASSWORD);
-  if (deployed && (password.trim().length < 12 || password === LOCAL_ROOT_PASSWORD)) {
-    throw new Error("Set ROOT_INITIAL_PASSWORD to a non-default password of at least 12 characters before initializing root");
+  if (deployed && (password.trim().length < 8 || password.length > 200 || password === LOCAL_ROOT_PASSWORD)) {
+    throw new Error("Set ROOT_INITIAL_PASSWORD to a non-default password of 8 to 200 characters before initializing root");
   }
 
   const account = await prisma.adminUser.upsert({
