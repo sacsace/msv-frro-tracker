@@ -25,7 +25,7 @@ export default async function NewApplicationPage({
   ]);
   const applicant = applicants.find((item) => item.id === query.applicantId);
   return (
-    <div>
+    <div className="grid gap-5">
       <PageHeader locale={locale} title={tx(locale, "신청 건 등록", "Add application")} showBack />
       <ActionForm action={saveApplication} className="panel grid gap-5 p-4 sm:p-5">
         <input type="hidden" name="csrf" value={session.csrfToken} />

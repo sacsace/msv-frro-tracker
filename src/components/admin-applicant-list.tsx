@@ -1,5 +1,5 @@
 import Form from "next/form";
-import { CASE_STATUSES, PROGRESS_STAGES, SERVICE_TYPES } from "@/lib/domain/cases";
+import { CASE_STATUSES, isClosedStatus, isCompletedCase, PROGRESS_STAGES, SERVICE_TYPES } from "@/lib/domain/cases";
 import Link from "next/link";
 import { CompanyFilter } from "@/components/company-filter";
 import { AdditionalDocumentUpload } from "@/components/additional-document-upload";
@@ -18,6 +18,18 @@ function one(value: string | string[] | undefined): string {
   return Array.isArray(value) ? value[0] ?? "" : value ?? "";
 }
 
+const progressColumns = [
+  ["koreanName", "이름 (한글)", "Name (Korean)"],
+  ["englishName", "이름 (영문)", "Name (English)"],
+  ["visaType", "비자 종류", "Visa Type"],
+  ["expiry", "비자 만료일", "Visa Expiry Date"],
+  ["frroStart", "RP 시작", "RP Valid From"],
+  ["frroEnd", "RP 종료", "RP Valid To"],
+  ["note", "비고", "Note"],
+  ["application", "신청 건", "Applications"],
+  ["company", "회사", "Company"],
+] as const;
+
 export async function ApplicantList({
   searchParams,
   progress = false,
@@ -35,6 +47,8 @@ export async function ApplicantList({
   const archived = progress && (one(query.archived) === "yes" || one(query.view) === "archived");
   const view = archived ? "archived" : "";
   const listPath = progress ? "/admin/applications" : "/admin/applicants";
+  const sort = progress ? progressColumns.find(([key]) => key === one(query.sort))?.[0] : undefined;
+  const direction = one(query.dir) === "desc" ? "desc" : "asc";
   const caseFilter = {
     isArchived: archived,
     company: { deletedAt: null, ...(companyId ? { id: companyId } : {}) },
@@ -47,7 +61,12 @@ export async function ApplicantList({
   for (const [key, value] of Object.entries({ companyId, name, ownerId, serviceType, status, stage, view })) {
     if (value) filters.set(key, value);
   }
-  const returnTo = `${listPath}${filters.size ? `?${filters}` : ""}`;
+  const currentQuery = new URLSearchParams(filters);
+  if (sort) {
+    currentQuery.set("sort", sort);
+    currentQuery.set("dir", direction);
+  }
+  const returnTo = `${listPath}${currentQuery.size ? `?${currentQuery}` : ""}`;
   const [companies, applicants, owners] = await Promise.all([
     getPrisma().company.findMany({ where: { deletedAt: null }, orderBy: { publicName: "asc" }, select: { id: true, publicName: true } }),
     getPrisma().applicant.findMany({
@@ -77,9 +96,48 @@ export async function ApplicantList({
       select: { id: true, name: true },
     }) : [],
   ]);
+  function displayNote(applicant: (typeof applicants)[number]) {
+    const note = applicant.rosterNote;
+    const application = applicant.applications[0];
+    if (!progress || !application || !note || !/^(?:FRRO\s*(?:발급|신청)|PLI\s*Visa\s*(?:연장\s*)?신청)\s*완료$/i.test(note.trim())) {
+      return note;
+    }
+
+    const service = application.serviceType === "FRRO_REGISTRATION"
+      ? tx(locale, "RP 등록", "Residence permit registration")
+      : serviceLabel(locale, application.serviceType);
+    if (isCompletedCase(application)) return tx(locale, `${service} 완료`, `${service} completed`);
+    if (isClosedStatus(application.status)) return `${service} · ${statusLabel(locale, application.status)}`;
+    if (application.stage === "APPLICATION_RECEIVED") return tx(locale, `${service} 신청 접수 완료`, `${service} application received`);
+    return `${service} · ${stageLabel(locale, application.stage)}`;
+  }
+
+  function sortValue(applicant: (typeof applicants)[number], key: NonNullable<typeof sort>) {
+    const visa = applicant.visas[0];
+    const application = applicant.applications[0];
+    switch (key) {
+      case "koreanName": return applicant.fullName;
+      case "englishName": return applicant.englishName;
+      case "visaType": return visa && visaTypeLabel(locale, visa.visaType);
+      case "expiry": return visa?.expiresOn?.toISOString();
+      case "frroStart": return visa?.frroValidFrom?.toISOString();
+      case "frroEnd": return visa?.frroValidTo?.toISOString();
+      case "note": return displayNote(applicant);
+      case "application": return application && serviceLabel(locale, application.serviceType);
+      case "company": return applicant.company.publicName;
+    }
+  }
+
   const rows = applicants
     .filter((applicant) => matchesRosterSearch(applicant, name))
     .sort((left, right) => {
+      if (sort) {
+        const a = sortValue(left, sort);
+        const b = sortValue(right, sort);
+        if (Boolean(a) !== Boolean(b)) return a ? -1 : 1;
+        const comparison = (a ?? "").localeCompare(b ?? "", locale, { numeric: true });
+        if (comparison) return direction === "asc" ? comparison : -comparison;
+      }
       const byCompany = left.company.publicName.localeCompare(right.company.publicName, "ko");
       if (byCompany !== 0) return byCompany;
       const byList = compareListNo(left.listNo, right.listNo);
@@ -162,6 +220,7 @@ export async function ApplicantList({
       />
       <Notice locale={locale} code={one(query.notice)} />
       <Form className={`panel grid gap-2 p-3 sm:grid-cols-2 ${progress ? "xl:grid-cols-4" : "md:grid-cols-[1fr_1fr_auto]"}`} action={listPath} scroll={false} key={returnTo}>
+        {sort && <><input type="hidden" name="sort" value={sort} /><input type="hidden" name="dir" value={direction} /></>}
         <label className="field">
           <span>{tx(locale, "회사", "Company")}</span>
           <CompanyFilter value={companyId}>
@@ -227,15 +286,21 @@ export async function ApplicantList({
               <thead>
                 <tr>
                   <th>{tx(locale, "순번", "No.")}</th>
-                  <th>{tx(locale, "이름 (한글)", "Name (Korean)")}</th>
-                  <th>{tx(locale, "이름 (영문)", "Name (English)")}</th>
-                  <th>{tx(locale, "비자 종류", "Visa Type")}</th>
-                  <th>{tx(locale, "비자 만료일", "Visa Expiry Date")}</th>
-                  <th>{tx(locale, "FRRO(RP) 시작", "FRRO (RP) Valid From")}</th>
-                  <th>{tx(locale, "FRRO(RP) 종료", "FRRO (RP) Valid To")}</th>
-                  <th>{tx(locale, "비고", "Note")}</th>
-                  {progress && <th>{tx(locale, "신청 건", "Applications")}</th>}
-                  <th>{tx(locale, "회사", "Company")}</th>
+                  {progressColumns.map(([key, ko, en]) => {
+                    if (!progress) return key === "application" ? null : <th key={key} scope="col">{tx(locale, ko, en)}</th>;
+                    const active = key === sort;
+                    const next = new URLSearchParams(filters);
+                    next.set("sort", key);
+                    next.set("dir", active && direction === "asc" ? "desc" : "asc");
+                    return (
+                      <th key={key} scope="col" aria-sort={active ? (direction === "asc" ? "ascending" : "descending") : undefined}>
+                        <Link href={`${listPath}?${next}`} scroll={false} className="inline-flex items-center gap-1 whitespace-nowrap hover:underline">
+                          {tx(locale, ko, en)}
+                          <span aria-hidden="true">{active ? (direction === "asc" ? "↑" : "↓") : "↕"}</span>
+                        </Link>
+                      </th>
+                    );
+                  })}
                   {!progress && <th />}
                 </tr>
               </thead>
@@ -254,7 +319,7 @@ export async function ApplicantList({
                       <td className="tabular-nums">{formatRosterDate(visa?.expiresOn ? utcDateToIso(visa.expiresOn) : null)}</td>
                       <td className="tabular-nums">{formatRosterDate(visa?.frroValidFrom ? utcDateToIso(visa.frroValidFrom) : null)}</td>
                       <td className="tabular-nums">{formatRosterDate(visa?.frroValidTo ? utcDateToIso(visa.frroValidTo) : null)}</td>
-                      <td>{applicant.rosterNote || "-"}</td>
+                      <td>{displayNote(applicant) || "-"}</td>
                       {progress && <td>{renderCases(applicant)}</td>}
                       <td className="text-muted">{applicant.company.publicName}</td>
                       {!progress && <td className="w-px whitespace-nowrap text-right">
@@ -293,8 +358,8 @@ export async function ApplicantList({
                   </div>
                   <p className="text-xs"><span className="text-muted">{tx(locale, "비자", "Visa")}: </span>{visaTypeLabel(locale, visa?.visaType) || "-"}</p>
                   <p className="text-xs"><span className="text-muted">{tx(locale, "만료일", "Expiry")}: </span>{formatRosterDate(visa?.expiresOn ? utcDateToIso(visa.expiresOn) : null)}</p>
-                  <p className="text-xs"><span className="text-muted">FRRO: </span>{formatRosterDate(visa?.frroValidFrom ? utcDateToIso(visa.frroValidFrom) : null)} ~ {formatRosterDate(visa?.frroValidTo ? utcDateToIso(visa.frroValidTo) : null)}</p>
-                  <p className="text-xs"><span className="text-muted">{tx(locale, "비고", "Note")}: </span>{applicant.rosterNote || "-"}</p>
+                  <p className="text-xs"><span className="text-muted">RP: </span>{formatRosterDate(visa?.frroValidFrom ? utcDateToIso(visa.frroValidFrom) : null)} ~ {formatRosterDate(visa?.frroValidTo ? utcDateToIso(visa.frroValidTo) : null)}</p>
+                  <p className="text-xs"><span className="text-muted">{tx(locale, "비고", "Note")}: </span>{displayNote(applicant) || "-"}</p>
                   {progress && renderCases(applicant)}
                   <p className="text-xs text-muted">{applicant.company.publicName}</p>
                 </li>

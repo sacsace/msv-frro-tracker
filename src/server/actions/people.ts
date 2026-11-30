@@ -180,6 +180,12 @@ export async function saveVisa(_prev: FormState, formData: FormData): Promise<Fo
       if (!applicant.length) throw new Error("Applicant not found");
       const previous = visaId ? await tx.visaRecord.findFirst({ where: { id: visaId, applicantId } }) : null;
       if (visaId && !previous) throw new Error("Visa not found");
+      const firstVisa = await tx.visaRecord.findFirst({
+        where: { applicantId },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { id: true },
+      });
+      const allowsRpDates = !firstVisa || firstVisa.id === visaId || Boolean(previous?.frroValidFrom || previous?.frroValidTo);
       const previousExpiry = previous?.expiresOn ? utcDateToIso(previous.expiresOn) : null;
       const expiryChanged = previousExpiry !== parsed.data.expiresOn;
       if (parsed.data.isCurrent) {
@@ -197,8 +203,8 @@ export async function saveVisa(_prev: FormState, formData: FormData): Promise<Fo
         visaType: parsed.data.visaType,
         startsOn: parsed.data.startsOn ? dateToUtcNoon(parsed.data.startsOn) : null,
         expiresOn: parsed.data.expiresOn ? new Date(`${parsed.data.expiresOn}T00:00:00.000Z`) : null,
-        frroValidFrom: parsed.data.frroValidFrom ? new Date(`${parsed.data.frroValidFrom}T00:00:00.000Z`) : null,
-        frroValidTo: parsed.data.frroValidTo ? new Date(`${parsed.data.frroValidTo}T00:00:00.000Z`) : null,
+        frroValidFrom: allowsRpDates && parsed.data.frroValidFrom ? new Date(`${parsed.data.frroValidFrom}T00:00:00.000Z`) : null,
+        frroValidTo: allowsRpDates && parsed.data.frroValidTo ? new Date(`${parsed.data.frroValidTo}T00:00:00.000Z`) : null,
         isCurrent: parsed.data.isCurrent,
         notificationsEnabled: parsed.data.notificationsEnabled,
         endedAt: parsed.data.isCurrent ? null : new Date(),

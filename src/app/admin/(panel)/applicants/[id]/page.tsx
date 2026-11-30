@@ -33,13 +33,14 @@ export default async function ApplicantDetailPage({
       where: { id, deletedAt: null, company: { deletedAt: null } },
       include: {
         company: true,
-        visas: { orderBy: { createdAt: "desc" } },
+        visas: { orderBy: [{ createdAt: "desc" }, { id: "desc" }] },
       },
     }),
     getPrisma().adminUser.findMany({ where: { isActive: true, role: "ADMIN" }, select: { id: true, name: true } }),
   ]);
   if (!applicant) notFound();
   const today = kolkataToday(now);
+  const firstVisaId = applicant.visas.at(-1)?.id;
   const unlistedOwnerId = applicant.msvOwnerId && !admins.some((admin) => admin.id === applicant.msvOwnerId) ? applicant.msvOwnerId : null;
   return (
     <div className="grid gap-5">
@@ -95,8 +96,10 @@ export default async function ApplicantDetailPage({
                   {([
                     [tx(locale, "비자 시작일", "Visa start"), visa.startsOn],
                     [tx(locale, "비자 만료일", "Visa expiry"), visa.expiresOn],
-                    [tx(locale, "FRRO(RP) 시작일", "FRRO (RP) valid from"), visa.frroValidFrom],
-                    [tx(locale, "FRRO(RP) 종료일", "FRRO (RP) valid to"), visa.frroValidTo],
+                    ...(visa.id === firstVisaId || visa.frroValidFrom || visa.frroValidTo ? [
+                      [tx(locale, "RP 시작일", "RP valid from"), visa.frroValidFrom] as const,
+                      [tx(locale, "RP 종료일", "RP valid to"), visa.frroValidTo] as const,
+                    ] : []),
                   ] as const).map(([label, date]) => (
                     <div key={label}>
                       <dt className="text-xs text-muted">{label}</dt>
@@ -113,8 +116,10 @@ export default async function ApplicantDetailPage({
                     <VisaTypeField locale={locale} visaType={visa.visaType} />
                     <label className="field"><span>{tx(locale, "비자 시작일", "Visa start date")}</span><input className="control" name="startsOn" type="date" defaultValue={visa.startsOn ? utcDateToIso(visa.startsOn) : ""} /></label>
                     <label className="field"><span>{tx(locale, "비자 만료일", "Visa expiry date")}</span><input className="control" name="expiresOn" type="date" defaultValue={visa.expiresOn ? utcDateToIso(visa.expiresOn) : ""} /></label>
-                    <label className="field"><span>{tx(locale, "FRRO(RP) 시작일", "FRRO (RP) Valid From")}</span><input className="control" name="frroValidFrom" type="date" defaultValue={visa.frroValidFrom ? utcDateToIso(visa.frroValidFrom) : ""} /></label>
-                    <label className="field"><span>{tx(locale, "FRRO(RP) 종료일", "FRRO (RP) Valid To")}</span><input className="control" name="frroValidTo" type="date" defaultValue={visa.frroValidTo ? utcDateToIso(visa.frroValidTo) : ""} /></label>
+                    {(visa.id === firstVisaId || visa.frroValidFrom || visa.frroValidTo) && <>
+                      <label className="field"><span>{tx(locale, "RP 시작일", "RP Valid From")}</span><input className="control" name="frroValidFrom" type="date" defaultValue={visa.frroValidFrom ? utcDateToIso(visa.frroValidFrom) : ""} /></label>
+                      <label className="field"><span>{tx(locale, "RP 종료일", "RP Valid To")}</span><input className="control" name="frroValidTo" type="date" defaultValue={visa.frroValidTo ? utcDateToIso(visa.frroValidTo) : ""} /></label>
+                    </>}
                     <label className="flex items-center gap-2 text-sm"><input name="isCurrent" type="checkbox" defaultChecked={visa.isCurrent} /> {tx(locale, "현재 관리 중인 비자로 지정", "Mark as the current visa")}</label>
                     <label className="flex items-center gap-2 text-sm"><input name="notificationsEnabled" type="checkbox" defaultChecked={visa.notificationsEnabled} /> {tx(locale, "만료 알림 사용", "Expiry notices enabled")}</label>
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 sm:col-span-2">
@@ -145,8 +150,10 @@ export default async function ApplicantDetailPage({
                 <VisaTypeField locale={locale} />
                 <label className="field"><span>{tx(locale, "비자 시작일", "Visa start date")}</span><input className="control" name="startsOn" type="date" /></label>
                 <label className="field"><span>{tx(locale, "비자 만료일", "Visa expiry date")}</span><input className="control" name="expiresOn" type="date" /></label>
-                <label className="field"><span>{tx(locale, "FRRO(RP) 시작일", "FRRO (RP) Valid From")}</span><input className="control" name="frroValidFrom" type="date" /></label>
-                <label className="field"><span>{tx(locale, "FRRO(RP) 종료일", "FRRO (RP) Valid To")}</span><input className="control" name="frroValidTo" type="date" /></label>
+                {!firstVisaId && <>
+                  <label className="field"><span>{tx(locale, "RP 시작일", "RP Valid From")}</span><input className="control" name="frroValidFrom" type="date" /></label>
+                  <label className="field"><span>{tx(locale, "RP 종료일", "RP Valid To")}</span><input className="control" name="frroValidTo" type="date" /></label>
+                </>}
                 <label className="flex items-center gap-2 text-sm"><input name="isCurrent" type="checkbox" defaultChecked /> {tx(locale, "현재 관리 중인 비자로 지정", "Mark as the current visa")}</label>
                 <label className="flex items-center gap-2 text-sm"><input name="notificationsEnabled" type="checkbox" defaultChecked /> {tx(locale, "만료 알림 사용", "Expiry notices enabled")}</label>
                 <p className="text-sm text-muted sm:col-span-2">{tx(locale, "현재 비자로 저장하면 이전 현재 비자는 관리 종료되고, 보내지 않은 이전 알림은 취소됩니다.", "Saving this as current ends the previous current visa and cancels its unsent notices.")}</p>
