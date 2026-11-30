@@ -50,7 +50,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       nextActionParty: true,
       nextActionDueOn: true,
       updatedAt: true,
-      applicant: { select: { fullName: true } },
+      applicant: { select: {
+        fullName: true,
+        visas: { where: { isCurrent: true }, take: 1, select: { expiresOn: true } },
+      } },
       visa: { select: { expiresOn: true } },
     },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -58,7 +61,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const summary = summarizeCases(records);
   const hasFilters = Boolean(name || serviceType || stage || action);
   const needle = name.toLowerCase();
-  const numbered = records.map((item, index) => ({ ...item, sequence: index + 1 }));
+  const numbered = records.map((item, index) => ({
+    ...item,
+    visa: item.visa ?? item.applicant.visas[0],
+    sequence: index + 1,
+  }));
   const applications = numbered.filter((item) => {
     if (serviceType && item.serviceType !== serviceType) return false;
     if (stage && item.stage !== stage) return false;

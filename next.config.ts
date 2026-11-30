@@ -35,6 +35,11 @@ const nextConfig: NextConfig = {
       { source: "/applications/:path*", headers: [{ key: "Cache-Control", value: "private, no-store" }] },
       { source: "/admin/:path*", headers: [{ key: "Cache-Control", value: "private, no-store" }] },
       { source: "/files/:path*", headers: [{ key: "Cache-Control", value: "private, no-store" }] },
+      {
+        source: "/files/:versionId",
+        has: [{ type: "query", key: "disposition", value: "inline" }],
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      },
     ];
   },
 };

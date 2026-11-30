@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExpiryBadge, StatusBadge } from "@/components/badges";
+import { DocumentPreview } from "@/components/document-preview";
 import { PROGRESS_STAGES } from "@/lib/domain/cases";
 import { canPreviewMime } from "@/lib/domain/files";
 import { formatIsoDate, formatKolkataDateTime, kolkataToday, utcDateToIso } from "@/lib/domain/dates";
@@ -35,7 +36,11 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
       nextActionDueOn: true,
       expectedCompletionOn: true,
       updatedAt: true,
-      applicant: { select: { fullName: true, nationality: true } },
+      applicant: { select: {
+        fullName: true,
+        nationality: true,
+        visas: { where: { isCurrent: true }, take: 1, select: { visaType: true, expiresOn: true } },
+      } },
       company: { select: { publicName: true } },
       msvOwner: { select: { name: true } },
       visa: { select: { visaType: true, expiresOn: true } },
@@ -69,7 +74,8 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
   });
   if (!application) notFound();
   const today = kolkataToday(now);
-  const expires = application.visa?.expiresOn ? utcDateToIso(application.visa.expiresOn) : null;
+  const visa = application.visa ?? application.applicant.visas[0];
+  const expires = visa?.expiresOn ? utcDateToIso(visa.expiresOn) : null;
   const submissionStage = "ADDITIONAL_DOCUMENTS_SUBMITTED";
   const showSubmissionStage = application.stage === submissionStage || application.events.some(
     (event) => event.stage === submissionStage || event.fromStage === submissionStage || event.toStage === submissionStage,
@@ -112,7 +118,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
           <Info label={tx(locale, "담당 FRRO 사무소", "FRRO office")} value={application.frroOffice || "-"} />
           <Info label={tx(locale, "신청번호", "Application number")} value={application.applicationNumber || tx(locale, "미등록", "Not recorded")} />
           <Info label={tx(locale, "접수일", "Received")} value={application.receivedOn ? formatIsoDate(utcDateToIso(application.receivedOn), locale) : tx(locale, "미등록", "Not recorded")} />
-          <Info label={tx(locale, "비자", "Visa")} value={visaTypeLabel(locale, application.visa?.visaType) || tx(locale, "연결된 비자 없음", "No linked visa")} />
+          <Info label={tx(locale, "비자", "Visa")} value={visaTypeLabel(locale, visa?.visaType) || (visa ? tx(locale, "종류 미입력", "Type not recorded") : tx(locale, "등록된 비자 없음", "No visa recorded"))} />
           <div>
             <dt className="text-xs text-muted">{tx(locale, "비자 만료일", "Visa expiry")}</dt>
             <dd className="mt-1 flex flex-wrap items-center gap-2 text-sm font-medium">
@@ -162,7 +168,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
                     </div>
                     <div className="flex gap-2">
                       {canPreviewMime(version.mimeType) ? (
-                        <a className="btn btn-secondary btn-small" href={`/files/${version.id}?disposition=inline`} target="_blank" rel="noreferrer">{tx(locale, "미리보기", "Preview")}</a>
+                        <DocumentPreview locale={locale} versionId={version.id} fileName={version.originalFileName} />
                       ) : null}
                       <a className="btn btn-small" href={`/files/${version.id}?disposition=attachment`}>{tx(locale, "다운로드", "Download")}</a>
                     </div>
