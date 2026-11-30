@@ -80,11 +80,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   return (
     <div className="grid gap-5">
       <PageHeader locale={locale} eyebrow={tx(locale, "MSV 관리", "MSV admin")} title={tx(locale, "시스템 설정", "System settings")} />
-      {query.notice === "mail-test" ? (
-        <p role="status" className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-900">
-          {tx(locale, "메일 제공자가 테스트 발송 요청을 접수했습니다. 테스트 수신함을 확인해 주세요.", "The email provider accepted the test. Check the recipient inbox.")}
-        </p>
-      ) : <Notice locale={locale} code={query.notice} />}
+      <Notice locale={locale} code={query.notice} popup />
       <section className="grid gap-3" aria-labelledby="outbound-settings">
         <h2 id="outbound-settings" className="text-base font-semibold text-navy">{tx(locale, "시스템 메일", "System email")}</h2>
         <EmailPanel
@@ -99,6 +95,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
           {session.role === "ROOT" && <MailFormBoundary>
             <ActionForm
               action={saveMailSettings}
+              popupLocale={locale}
               className="grid items-end gap-3 sm:grid-cols-2"
               footer={<SubmitButton label={tx(locale, "발송 설정 저장", "Save sending settings")} pendingLabel={tx(locale, "저장 중", "Saving")} />}
             >
@@ -138,7 +135,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
         </EmailPanel>
         <EmailPanel title={tx(locale, "메일 연결 테스트", "Email connection test")} open={query.notice === "mail-test" ? true : undefined}>
           <MailFormBoundary>
-            <ActionForm action={testMailConnection} className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <ActionForm action={testMailConnection} popupLocale={locale} className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
               <input type="hidden" name="csrf" value={session.csrfToken} />
               <input type="hidden" name="companyId" value={companyId} />
               <label className="field">
@@ -176,7 +173,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
         <EmailPanel title={tx(locale, "회사 메일 설정", "Company email settings")} open={selectedCompany ? true : undefined}>
           {selectedCompany ? (
             <>
-              <ActionForm key={selectedCompany.id} action={saveCompanyNoticeSettings} className="grid items-end gap-3 sm:grid-cols-[minmax(0,14rem)_1fr_auto]">
+              <ActionForm key={selectedCompany.id} action={saveCompanyNoticeSettings} popupLocale={locale} className="grid items-end gap-3 sm:grid-cols-[minmax(0,14rem)_1fr_auto]">
                 <input type="hidden" name="csrf" value={session.csrfToken} />
                 <input type="hidden" name="companyId" value={selectedCompany.id} />
                 <label className="field">
@@ -202,7 +199,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
               </div>
             </>
           ) : (
-            <p className="text-sm text-muted">{tx(locale, "회사를 선택하면 메일 설정을 변경할 수 있습니다.", "Select a company to edit its email settings.")}</p>
+            <p className="text-sm text-muted">{tx(locale, "회사를 선택하면 고객 알림 발송 여부, 수신자, 메일 언어를 확인할 수 있습니다. 기본 언어는 한국어입니다.", "Select a company to review whether customer notices are enabled, who receives them, and which language is used. Korean is the default.")}</p>
           )}
         </EmailPanel>
         <EmailPanel title={tx(locale, "비자 알림 설정", "Visa notice settings")} open={query.panel === "visa-alerts" ? true : undefined}>
@@ -226,7 +223,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
         </EmailPanel>
         <EmailPanel title={tx(locale, "비자 알림 테스트 발송", "Test visa notices")} open={query.notice === "test" ? true : undefined}>
           <MailFormBoundary>
-            <ActionForm key={companyId} action={sendTestEmail} className="grid gap-3 md:grid-cols-3">
+            <ActionForm key={companyId} action={sendTestEmail} popupLocale={locale} className="grid gap-3 md:grid-cols-3">
               <input type="hidden" name="csrf" value={session.csrfToken} />
               <input type="hidden" name="companyId" value={companyId} />
               <label className="field"><span>{tx(locale, "비자", "Visa")}</span>

@@ -61,6 +61,7 @@ export async function saveApplicant(_prev: FormState, formData: FormData): Promi
     const applicantData = parsed.data;
     const initialVisa = id ? null : initialVisaSchema.safeParse({
       visaType: field(formData, "visaType"),
+      visaNumber: field(formData, "visaNumber"),
       startsOn: field(formData, "startsOn"),
       expiresOn: field(formData, "expiresOn"),
     });
@@ -92,11 +93,11 @@ export async function saveApplicant(_prev: FormState, formData: FormData): Promi
           FROM "Applicant"
           WHERE "companyId" = ${companyId}
         `;
-        const { visaType, startsOn, expiresOn } = initialVisa.data;
+        const { visaType, visaNumber, startsOn, expiresOn } = initialVisa.data;
         applicant = await db.applicant.create({
           data: {
             companyId, ...profile, listNo: roster.listNo,
-            visas: { create: { visaType, startsOn: dateToUtcNoon(startsOn), expiresOn: dateToUtcNoon(expiresOn) } },
+            visas: { create: { visaType, visaNumber, startsOn: dateToUtcNoon(startsOn), expiresOn: dateToUtcNoon(expiresOn) } },
           },
         });
       }
@@ -161,6 +162,7 @@ export async function saveVisa(_prev: FormState, formData: FormData): Promise<Fo
   const visaId = field(formData, "visaId");
   const parsed = visaSchema.safeParse({
     visaType: field(formData, "visaType"),
+    visaNumber: formData.has("visaNumber") ? field(formData, "visaNumber") : undefined,
     startsOn: field(formData, "startsOn"),
     expiresOn: field(formData, "expiresOn"),
     frroValidFrom: field(formData, "frroValidFrom"),
@@ -201,6 +203,7 @@ export async function saveVisa(_prev: FormState, formData: FormData): Promise<Fo
       }
       const data = {
         visaType: parsed.data.visaType,
+        visaNumber: parsed.data.visaNumber,
         startsOn: parsed.data.startsOn ? dateToUtcNoon(parsed.data.startsOn) : null,
         expiresOn: parsed.data.expiresOn ? new Date(`${parsed.data.expiresOn}T00:00:00.000Z`) : null,
         frroValidFrom: allowsRpDates && parsed.data.frroValidFrom ? new Date(`${parsed.data.frroValidFrom}T00:00:00.000Z`) : null,

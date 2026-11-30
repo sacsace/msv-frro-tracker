@@ -3,20 +3,24 @@
 import { useFormStatus } from "react-dom";
 import { useActionState } from "react";
 import type { FormState } from "@/lib/form-state";
+import type { Locale } from "@/lib/i18n";
+import { FeedbackPopup } from "@/components/feedback-popup";
 
 export function ActionForm({
   action,
   children,
   className,
   footer,
+  popupLocale,
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   children: React.ReactNode;
   className?: string;
   footer?: React.ReactNode;
+  popupLocale?: Locale;
 }) {
-  const [state, formAction] = useActionState(action, {});
-  const errorMessage = state.error ? (
+  const [state, formAction, pending] = useActionState(action, {});
+  const errorMessage = state.error && !popupLocale ? (
     <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-900">
       {state.error}
     </p>
@@ -31,6 +35,7 @@ export function ActionForm({
           {errorMessage}
         </div>
       )}
+      {popupLocale && state.error && !pending && <FeedbackPopup key={state.error} locale={popupLocale} message={state.error} error />}
     </form>
   );
 }

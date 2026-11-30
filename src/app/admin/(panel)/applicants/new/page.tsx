@@ -37,6 +37,10 @@ export default async function NewApplicantPage() {
             <fieldset className="grid min-w-0 gap-3 pt-4 sm:grid-cols-2">
               <legend className="font-semibold text-navy">{tx(locale, "비자 정보", "Visa information")}</legend>
               <VisaTypeField locale={locale} required />
+              <label className="field sm:col-span-2">
+                <span>{tx(locale, "비자 번호", "Visa number")}</span>
+                <input className="control" name="visaNumber" maxLength={120} />
+              </label>
               <label className="field">
                 <span>{tx(locale, "비자 시작일", "Visa start date")}</span>
                 <input className="control" name="startsOn" type="date" required />

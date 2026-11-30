@@ -25,7 +25,7 @@ export default async function AdminPanelLayout({ children }: { children: React.R
             </form>
           </div>
         </div>
-        <AdminNav locale={locale} isRoot={session.role === "ROOT"} />
+        <AdminNav locale={locale} />
       </header>
       <main className="flex-1">{children}</main>
       <SiteFooter />

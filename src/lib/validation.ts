@@ -46,7 +46,10 @@ export const applicantSchema = z.object({
   overrideNotificationEmails: z.array(z.string().trim().max(320)).max(20),
 });
 
+const visaNumberSchema = z.string().trim().max(120).transform((value) => value || null).optional();
+
 export const visaSchema = z.object({
+  visaNumber: visaNumberSchema,
   visaType: z.string().trim().max(120).transform((value) => (value === "" ? null : value)),
   startsOn: optionalDate,
   expiresOn: optionalDate,
@@ -57,6 +60,7 @@ export const visaSchema = z.object({
 }).refine(({ startsOn, expiresOn }) => !startsOn || !expiresOn || startsOn <= expiresOn);
 
 export const initialVisaSchema = z.object({
+  visaNumber: visaNumberSchema,
   visaType: z.string().trim().min(1).max(120),
   startsOn: z.string().trim().refine(isIsoDate),
   expiresOn: z.string().trim().refine(isIsoDate),

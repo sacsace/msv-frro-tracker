@@ -202,6 +202,9 @@ export async function sendTestEmail(_prev: FormState, formData: FormData): Promi
         ),
       };
     }
+    if (result === "skipped") {
+      return { error: tx(guardResult.locale, "만료일이 등록된 비자를 선택해 주세요.", "Select a visa with a recorded expiry date.") };
+    }
     if (result !== "accepted") {
       return { error: tx(guardResult.locale, "테스트 메일을 보내지 못했습니다.", "The test email was not sent.") };
     }

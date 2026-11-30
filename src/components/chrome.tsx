@@ -1,5 +1,6 @@
 import { setLocale } from "@/server/actions/locale";
 import { AdminBackButton } from "@/components/admin-nav";
+import { FeedbackPopup } from "@/components/feedback-popup";
 import { tx, type Locale } from "@/lib/i18n";
 
 export function LocaleSwitch({ locale }: { locale: Locale }) {
@@ -31,15 +32,19 @@ export function SiteFooter() {
   );
 }
 
-export function Notice({ locale, code }: { locale: Locale; code?: string }) {
+export function Notice({ locale, code, popup }: { locale: Locale; code?: string; popup?: boolean }) {
   if (!code) return null;
   const message =
-    code === "test"
+    code === "mail-test"
+      ? tx(locale, "메일 제공자가 테스트 발송 요청을 접수했습니다. 테스트 수신함을 확인해 주세요.", "The email provider accepted the test. Check the recipient inbox.")
+      : code === "test"
       ? tx(locale, "테스트 발송을 처리했습니다. 테스트는 정기 알림 완료로 기록되지 않습니다.", "The test was processed. A test does not complete the scheduled notice.")
       : code === "deleted"
         ? tx(locale, "삭제했습니다.", "Deleted.")
         : tx(locale, "저장했습니다.", "Saved.");
-  return <p role="status" className="rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-900">{message}</p>;
+  return popup
+    ? <FeedbackPopup key={code} locale={locale} message={message} />
+    : <p role="status" className="rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-900">{message}</p>;
 }
 
 export function PageHeader({

@@ -32,12 +32,11 @@ export function AdminBackButton({ locale }: { locale: Locale }) {
   );
 }
 
-export function AdminNav({ locale, isRoot }: { locale: Locale; isRoot: boolean }) {
+export function AdminNav({ locale }: { locale: Locale }) {
   const pathname = usePathname();
   return (
     <nav className="admin-menu" aria-label={tx(locale, "관리 메뉴", "Admin menu")}>
       {links
-        .filter(([href]) => isRoot || href !== "/admin/admins")
         .map(([href, ko, en]) => {
           const active = href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(`${href}/`);
           return (

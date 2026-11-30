@@ -93,6 +93,10 @@ export default async function ApplicantDetailPage({
                   {visa.isCurrent ? <span className="badge badge-blue">{tx(locale, "현재 관리 중", "Currently managed")}</span> : <span className="badge badge-slate">{tx(locale, "관리 종료", "Ended")}</span>}
                 </div>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-md bg-slate-50 p-3 text-sm">
+                  <div className="col-span-2">
+                    <dt className="text-xs text-muted">{tx(locale, "비자 번호", "Visa number")}</dt>
+                    <dd className="mt-1 break-words font-medium">{visa.visaNumber || "—"}</dd>
+                  </div>
                   {([
                     [tx(locale, "비자 시작일", "Visa start"), visa.startsOn],
                     [tx(locale, "비자 만료일", "Visa expiry"), visa.expiresOn],
@@ -114,6 +118,10 @@ export default async function ApplicantDetailPage({
                     <input type="hidden" name="applicantId" value={applicant.id} />
                     <input type="hidden" name="visaId" value={visa.id} />
                     <VisaTypeField locale={locale} visaType={visa.visaType} />
+                    <label className="field sm:col-span-2">
+                      <span>{tx(locale, "비자 번호", "Visa number")}</span>
+                      <input className="control" name="visaNumber" maxLength={120} defaultValue={visa.visaNumber ?? ""} />
+                    </label>
                     <label className="field"><span>{tx(locale, "비자 시작일", "Visa start date")}</span><input className="control" name="startsOn" type="date" defaultValue={visa.startsOn ? utcDateToIso(visa.startsOn) : ""} /></label>
                     <label className="field"><span>{tx(locale, "비자 만료일", "Visa expiry date")}</span><input className="control" name="expiresOn" type="date" defaultValue={visa.expiresOn ? utcDateToIso(visa.expiresOn) : ""} /></label>
                     {(visa.id === firstVisaId || visa.frroValidFrom || visa.frroValidTo) && <>
@@ -148,6 +156,10 @@ export default async function ApplicantDetailPage({
                 <input type="hidden" name="csrf" value={session.csrfToken} />
                 <input type="hidden" name="applicantId" value={applicant.id} />
                 <VisaTypeField locale={locale} />
+                <label className="field sm:col-span-2">
+                  <span>{tx(locale, "비자 번호", "Visa number")}</span>
+                  <input className="control" name="visaNumber" maxLength={120} />
+                </label>
                 <label className="field"><span>{tx(locale, "비자 시작일", "Visa start date")}</span><input className="control" name="startsOn" type="date" /></label>
                 <label className="field"><span>{tx(locale, "비자 만료일", "Visa expiry date")}</span><input className="control" name="expiresOn" type="date" /></label>
                 {!firstVisaId && <>

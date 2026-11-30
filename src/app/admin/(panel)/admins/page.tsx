@@ -5,7 +5,7 @@ import { formatKolkataDateTime } from "@/lib/domain/dates";
 import { getLocale } from "@/lib/locale";
 import { tx } from "@/lib/i18n";
 import { getPrisma } from "@/lib/prisma";
-import { requireRoot } from "@/lib/session";
+import { requireAdmin } from "@/lib/session";
 import { createAdminAccount } from "@/server/actions/admins";
 
 export const instant = false;
@@ -19,8 +19,13 @@ export default async function AdminsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [locale, session, query] = await Promise.all([getLocale(), requireRoot(), searchParams]);
-  const admins = await getPrisma().adminUser.findMany({ orderBy: [{ role: "asc" }, { loginId: "asc" }] });
+  const [locale, session, query] = await Promise.all([getLocale(), requireAdmin(), searchParams]);
+  const canManage = session.role === "ROOT";
+  const admins = await getPrisma().adminUser.findMany({
+    where: { role: "ADMIN" },
+    orderBy: { loginId: "asc" },
+    select: { id: true, loginId: true, name: true, email: true, isActive: true, createdAt: true },
+  });
   return (
     <div className="grid gap-3">
       <PageHeader
@@ -36,7 +41,7 @@ export default async function AdminsPage({
           "Only root can issue administrator IDs and reset passwords.",
         )}
       </p>
-      <ActionForm action={createAdminAccount} className="panel grid gap-3 p-4 md:grid-cols-2">
+      {canManage && <ActionForm action={createAdminAccount} className="panel grid gap-3 p-4 md:grid-cols-2">
         <h2 className="font-bold text-navy md:col-span-2">{tx(locale, "관리자 계정 발급", "Issue an administrator ID")}</h2>
         <input type="hidden" name="csrf" value={session.csrfToken} />
         <label className="field"><span>{tx(locale, "아이디", "ID")}</span><input className="control" name="loginId" required placeholder="msv.admin" /></label>
@@ -45,7 +50,7 @@ export default async function AdminsPage({
         <label className="field"><span>{tx(locale, "초기 비밀번호", "Initial password")}</span><input className="control" name="password" type="password" required minLength={8} /></label>
         <label className="flex items-center gap-2 text-sm md:col-span-2"><input name="isActive" type="checkbox" defaultChecked /> {tx(locale, "계정 활성", "Account active")}</label>
         <div className="md:col-span-2"><SubmitButton label={tx(locale, "계정 만들기", "Create account")} pendingLabel={tx(locale, "저장 중", "Saving")} /></div>
-      </ActionForm>
+      </ActionForm>}
       <div className="panel overflow-x-auto">
         <table className="data-table admin-table">
           <thead>
@@ -56,7 +61,7 @@ export default async function AdminsPage({
               <th>{tx(locale, "역할", "Role")}</th>
               <th>{tx(locale, "상태", "Status")}</th>
               <th>{tx(locale, "생성", "Created")}</th>
-              <th />
+              {canManage && <th />}
             </tr>
           </thead>
           <tbody>
@@ -65,20 +70,16 @@ export default async function AdminsPage({
                 <td className="font-semibold">{admin.loginId}</td>
                 <td>{admin.name}</td>
                 <td>{admin.email || "-"}</td>
-                <td>{admin.role === "ROOT" ? "ROOT" : tx(locale, "관리자", "Admin")}</td>
+                <td>{tx(locale, "관리자", "Admin")}</td>
                 <td>{admin.isActive ? tx(locale, "활성", "Active") : tx(locale, "비활성", "Inactive")}</td>
                 <td className="tabular-nums">{formatKolkataDateTime(admin.createdAt, locale)}</td>
-                <td>
+                {canManage && <td>
                   <div className="admin-table-actions">
-                    {admin.role === "ROOT" ? (
-                      <span className="text-xs text-muted">{tx(locale, "보호됨", "Protected")}</span>
-                    ) : (
-                      <Link className="btn btn-secondary btn-small" href={`/admin/admins/${admin.id}`}>
-                        {tx(locale, "수정", "Edit")}
-                      </Link>
-                    )}
+                    <Link className="btn btn-secondary btn-small" href={`/admin/admins/${admin.id}`}>
+                      {tx(locale, "수정", "Edit")}
+                    </Link>
                   </div>
-                </td>
+                </td>}
               </tr>
             ))}
           </tbody>

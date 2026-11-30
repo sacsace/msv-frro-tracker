@@ -187,6 +187,7 @@ model VisaRecord {
   id                   String    @id @default(cuid())
   applicantId          String
   visaType             String?
+  visaNumber           String?
   startsOn             DateTime? @db.Date
   expiresOn            DateTime? @db.Date
   frroValidFrom        DateTime? @db.Date
