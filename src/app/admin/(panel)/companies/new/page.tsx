@@ -12,7 +12,7 @@ export default async function NewCompanyPage() {
   const [locale, session] = await Promise.all([getLocale(), requireAdmin()]);
   return (
     <div>
-      <PageHeader locale={locale} title={tx(locale, "회사 등록", "Add company")} />
+      <PageHeader locale={locale} title={tx(locale, "회사 등록", "Add company")} showBack />
       <ActionForm action={createCompany} className="panel grid max-w-xl gap-4 p-5">
         <input type="hidden" name="csrf" value={session.csrfToken} />
         <CompanyFields locale={locale} passwordRequired />

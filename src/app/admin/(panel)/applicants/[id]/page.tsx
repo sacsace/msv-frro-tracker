@@ -43,7 +43,7 @@ export default async function ApplicantDetailPage({
   const unlistedOwnerId = applicant.msvOwnerId && !admins.some((admin) => admin.id === applicant.msvOwnerId) ? applicant.msvOwnerId : null;
   return (
     <div className="grid gap-5">
-      <PageHeader locale={locale} eyebrow={applicant.company.publicName} title={applicant.fullName} />
+      <PageHeader locale={locale} eyebrow={applicant.company.publicName} title={applicant.fullName} showBack />
       <Notice locale={locale} code={query.notice} />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <section className="panel min-w-0" aria-labelledby="applicant-info">

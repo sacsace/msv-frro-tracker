@@ -21,7 +21,7 @@ export default async function AdminEditPage({
   if (!admin || admin.role === "ROOT") notFound();
   return (
     <div className="grid gap-3">
-      <PageHeader locale={locale} eyebrow={tx(locale, "MSV 관리", "MSV admin")} title={admin.loginId} />
+      <PageHeader locale={locale} eyebrow={tx(locale, "MSV 관리", "MSV admin")} title={admin.loginId} showBack />
       <Notice locale={locale} code={query.notice} />
       <ActionForm action={updateAdminAccount} className="panel grid max-w-xl gap-3 p-4">
         <input type="hidden" name="csrf" value={session.csrfToken} />

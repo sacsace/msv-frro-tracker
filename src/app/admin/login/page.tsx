@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LoginLayout } from "@/components/login-layout";
-import { LoginPasswordField } from "@/components/login-password-field";
+import { PasswordField } from "@/components/password-field";
 import { ActionForm, SubmitButton } from "@/components/form";
 import { getLocale } from "@/lib/locale";
 import { tx } from "@/lib/i18n";
@@ -22,7 +22,7 @@ export default async function AdminLoginPage() {
           <span>{tx(locale, "아이디", "ID")}</span>
           <input className="control" name="loginId" type="text" autoComplete="username" required suppressHydrationWarning />
         </label>
-        <LoginPasswordField locale={locale} />
+        <PasswordField locale={locale} />
         <SubmitButton label={tx(locale, "로그인", "Sign in")} pendingLabel={tx(locale, "확인 중", "Checking")} />
       </ActionForm>
       <p className="login-alt">

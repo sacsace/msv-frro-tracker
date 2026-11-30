@@ -1,4 +1,5 @@
 import { setLocale } from "@/server/actions/locale";
+import { AdminBackButton } from "@/components/admin-nav";
 import { tx, type Locale } from "@/lib/i18n";
 
 export function LocaleSwitch({ locale }: { locale: Locale }) {
@@ -46,21 +47,24 @@ export function PageHeader({
   title,
   action,
   eyebrow,
+  showBack,
 }: {
   locale: Locale;
   title: string;
   action?: React.ReactNode;
   eyebrow?: string;
+  showBack?: boolean;
 }) {
   return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-      <div>
+    <div className={showBack ? "mb-1 flex items-end justify-between gap-3 pt-2" : "mb-3 flex flex-wrap items-center justify-between gap-3"}>
+      <div className="min-w-0">
         <p className="text-xs font-semibold text-blue">
           {eyebrow ?? tx(locale, "MSV 고객용 서비스", "MSV client service")}
         </p>
         <h1 className="text-xl font-bold text-navy">{title}</h1>
       </div>
       {action}
+      {showBack && <AdminBackButton locale={locale} />}
     </div>
   );
 }

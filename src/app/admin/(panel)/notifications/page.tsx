@@ -97,7 +97,11 @@ export default async function NotificationsPage({ searchParams }: { searchParams
           }
         >
           {session.role === "ROOT" && <MailFormBoundary>
-            <ActionForm action={saveMailSettings} className="grid items-end gap-3 sm:grid-cols-2">
+            <ActionForm
+              action={saveMailSettings}
+              className="grid items-end gap-3 sm:grid-cols-2"
+              footer={<SubmitButton label={tx(locale, "발송 설정 저장", "Save sending settings")} pendingLabel={tx(locale, "저장 중", "Saving")} />}
+            >
               <input type="hidden" name="csrf" value={session.csrfToken} />
               <input type="hidden" name="companyId" value={companyId} />
               <label className="field">
@@ -117,9 +121,6 @@ export default async function NotificationsPage({ searchParams }: { searchParams
                 <input name="live" type="checkbox" defaultChecked={live} />
                 {tx(locale, "실제 메일 발송 사용", "Enable live email sending")}
               </label>
-              <div className="sm:col-span-2">
-                <SubmitButton label={tx(locale, "발송 설정 저장", "Save sending settings")} pendingLabel={tx(locale, "저장 중", "Saving")} />
-              </div>
             </ActionForm>
           </MailFormBoundary>}
           {session.role !== "ROOT" && (

@@ -51,7 +51,7 @@ export default async function NotificationDetailPage({
   });
   return (
     <div className="grid gap-5">
-      <PageHeader locale={locale} title={delivery.recipientEmail} />
+      <PageHeader locale={locale} title={delivery.recipientEmail} showBack />
       <Notice locale={locale} code={query.notice} />
       <section className="panel grid gap-2 p-4 text-sm">
         <p>{delivery.visa.applicant.company.publicName} · {delivery.visa.applicant.fullName}</p>

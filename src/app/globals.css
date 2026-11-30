@@ -112,6 +112,17 @@ body {
 .btn-secondary { background: white; color: var(--navy); border: 1px solid #c5d0dc; }
 .btn-small { padding: 0.25rem 0.55rem; font-size: 0.75rem; }
 
+.admin-back-button {
+  min-height: 2.5rem;
+  flex-shrink: 0;
+  gap: 0.5rem;
+  padding-inline: 1rem;
+  background: #0f766e;
+  font-size: 0.875rem;
+}
+
+.admin-back-button:hover { background: #115e59; }
+
 .data-table {
   min-width: 100%;
   border-collapse: collapse;
@@ -386,7 +397,7 @@ body {
 }
 
 .login-body .field > span,
-.login-body .login-password-field > label {
+.login-body .password-field > label {
   font-size: 0.8125rem;
   font-weight: 600;
 }
@@ -409,15 +420,15 @@ body {
   outline-color: var(--login-accent);
 }
 
-.login-password-control {
+.password-control {
   position: relative;
 }
 
-.login-body .login-password-control .control {
+.password-field .password-control .control {
   padding-inline-end: 2.75rem;
 }
 
-.login-password-toggle {
+.password-toggle {
   position: absolute;
   inset-block: 1px;
   inset-inline-end: 1px;
@@ -426,15 +437,15 @@ body {
   place-items: center;
   border-radius: 0.3125rem;
   background: transparent;
-  color: var(--login-ink);
+  color: var(--login-ink, currentColor);
   cursor: pointer;
 }
 
-.login-password-toggle:hover {
-  background: var(--login-selection);
+.password-toggle:hover {
+  background: var(--login-selection, #64748b1a);
 }
 
-.login-password-control input::-ms-reveal {
+.password-control input::-ms-reveal {
   display: none;
 }
 

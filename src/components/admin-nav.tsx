@@ -14,22 +14,28 @@ const links = [
   ["/admin/admins", "관리자", "Admins"],
 ] as const;
 
-export function AdminNav({ locale, isRoot }: { locale: Locale; isRoot: boolean }) {
+export function AdminBackButton({ locale }: { locale: Locale }) {
   const pathname = usePathname();
   const router = useRouter();
   const section = links.find(([href]) => href !== "/admin" && pathname.startsWith(href + "/"))?.[0];
+  if (!section) return null;
+
+  return (
+      <button type="button" className="btn admin-back-button" onClick={() => {
+        const destination = section === "/admin/companies"
+          ? companyListReturnTo(new URLSearchParams(window.location.search).get("returnTo"))
+          : section;
+        router.replace(destination);
+      }}>
+        <span aria-hidden="true">←</span> {tx(locale, "뒤로", "Back")}
+      </button>
+  );
+}
+
+export function AdminNav({ locale, isRoot }: { locale: Locale; isRoot: boolean }) {
+  const pathname = usePathname();
   return (
     <nav className="admin-menu" aria-label={tx(locale, "관리 메뉴", "Admin menu")}>
-      {section && (
-        <button type="button" className="admin-menu-link gap-1.5" onClick={() => {
-          const destination = section === "/admin/companies"
-            ? companyListReturnTo(new URLSearchParams(window.location.search).get("returnTo"))
-            : section;
-          router.replace(destination);
-        }}>
-          <span aria-hidden="true">←</span> {tx(locale, "뒤로", "Back")}
-        </button>
-      )}
       {links
         .filter(([href]) => isRoot || href !== "/admin/admins")
         .map(([href, ko, en]) => {

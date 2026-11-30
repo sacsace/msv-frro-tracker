@@ -11,9 +11,9 @@ export function visaTypeLabel(locale: Locale, value: string | null | undefined):
   const dependentCode = normalized?.match(/^(?:.*\()?((?:E-?[12]|B-?1)X)\)?$/)?.[1].replace("-", "");
   switch (dependentCode) {
     case "E2X":
-      return tx(locale, "주재원 비자 동반 비자 (E-2X)", "Expatriate Dependent Visa (E-2X)");
+      return tx(locale, "주재원 동반 비자 (E-2X)", "Expatriate Dependent Visa (E-2X)");
     case "E1X":
-      return tx(locale, "취업 비자 동반 비자 (E-1X)", "Employment Dependent Visa (E-1X)");
+      return tx(locale, "취업 동반 비자 (E-1X)", "Employment Dependent Visa (E-1X)");
     case "B1X":
       return tx(locale, "사업주 비자 동반 비자 (B-1X)", "Business Owner Dependent Visa (B-1X)");
   }

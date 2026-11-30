@@ -24,7 +24,7 @@ export default async function CompanyDetailPage({
   const returnTo = companyListReturnTo(query.returnTo);
   return (
     <div className="grid gap-5">
-      <PageHeader locale={locale} eyebrow={tx(locale, "회사 관리", "Company management")} title={company.publicName} />
+      <PageHeader locale={locale} eyebrow={tx(locale, "회사 관리", "Company management")} title={company.publicName} showBack />
       <Notice locale={locale} code={query.notice} />
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <ActionForm action={updateCompany} className="panel grid min-w-0 gap-4 p-5">

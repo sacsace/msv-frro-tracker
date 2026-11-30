@@ -55,7 +55,7 @@ export default async function AdminApplicationPage({
   const occurredAtDefault = utcToKolkataLocalInput(now);
   return (
     <div className="grid gap-5">
-      <PageHeader locale={locale} eyebrow={application.company.publicName} title={application.applicant.fullName} />
+      <PageHeader locale={locale} eyebrow={application.company.publicName} title={application.applicant.fullName} showBack />
       <Notice locale={locale} code={query.notice} />
       <section className="panel grid gap-4 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">

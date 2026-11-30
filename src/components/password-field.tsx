@@ -3,26 +3,45 @@
 import { useId, useState } from "react";
 import { tx, type Locale } from "@/lib/i18n";
 
-export function LoginPasswordField({ locale }: { locale: Locale }) {
+export function PasswordField({
+  locale,
+  label = tx(locale, "비밀번호", "Password"),
+  autoComplete = "current-password",
+  required = true,
+  minLength,
+  maxLength,
+  hint,
+}: {
+  locale: Locale;
+  label?: string;
+  autoComplete?: "current-password" | "new-password";
+  required?: boolean;
+  minLength?: number;
+  maxLength?: number;
+  hint?: string;
+}) {
   const inputId = useId();
   const [visible, setVisible] = useState(false);
 
   return (
-    <div className="field login-password-field">
-      <label htmlFor={inputId}>{tx(locale, "비밀번호", "Password")}</label>
-      <div className="login-password-control">
+    <div className="field password-field">
+      <label htmlFor={inputId} className="text-xs font-semibold">{label}</label>
+      <div className="password-control">
         <input
           id={inputId}
           className="control"
           name="password"
           type={visible ? "text" : "password"}
-          autoComplete="current-password"
-          required
+          autoComplete={autoComplete}
+          required={required}
+          minLength={minLength}
+          maxLength={maxLength}
+          aria-describedby={hint ? inputId + "-hint" : undefined}
           suppressHydrationWarning
         />
         <button
           type="button"
-          className="login-password-toggle"
+          className="password-toggle"
           aria-controls={inputId}
           aria-label={visible ? tx(locale, "비밀번호 숨기기", "Hide password") : tx(locale, "비밀번호 보기", "Show password")}
           onClick={() => setVisible((shown) => !shown)}
@@ -34,6 +53,7 @@ export function LoginPasswordField({ locale }: { locale: Locale }) {
           </svg>
         </button>
       </div>
+      {hint && <span id={inputId + "-hint"} className="text-muted">{hint}</span>}
     </div>
   );
 }

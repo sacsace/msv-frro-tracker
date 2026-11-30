@@ -8,20 +8,29 @@ export function ActionForm({
   action,
   children,
   className,
+  footer,
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   children: React.ReactNode;
   className?: string;
+  footer?: React.ReactNode;
 }) {
   const [state, formAction] = useActionState(action, {});
+  const errorMessage = state.error ? (
+    <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-900">
+      {state.error}
+    </p>
+  ) : null;
   return (
     <form action={formAction} className={className}>
-      {state.error ? (
-        <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-900">
-          {state.error}
-        </p>
-      ) : null}
+      {footer ? null : errorMessage}
       {children}
+      {footer && (
+        <div className="col-span-full flex flex-wrap items-center gap-3">
+          {footer}
+          {errorMessage}
+        </div>
+      )}
     </form>
   );
 }
