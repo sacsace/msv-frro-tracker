@@ -113,14 +113,35 @@ export default async function AdminHome() {
             <CaseRow key={item.id} locale={locale} id={item.id} company={item.company.publicName} name={item.applicant.fullName} extra={item.nextActionDueOn ? formatIsoDate(utcDateToIso(item.nextActionDueOn), locale) : ""} status={item.status} />
           ))}
         </Section>
-        <Section locale={locale} id="visa-setup" count={missingExpiry.length + missingRecipients.length} title={tx(locale, "만료일 또는 수신자 설정 필요", "Missing expiry dates or recipients")}>
-          {missingExpiry.map((visa) => (
-            <p key={visa.id} className="text-sm">{visa.applicant.company.publicName} · {visa.applicant.fullName} · {tx(locale, "만료일 없음", "No expiry date")}</p>
-          ))}
-          {missingRecipients.map((visa) => (
-            <p key={`${visa.id}-mail`} className="text-sm">{visa.applicant.company.publicName} · {visa.applicant.fullName} · {tx(locale, "고객 수신자 없음", "No customer recipient")}</p>
-          ))}
-        </Section>
+        <section id="visa-setup" aria-labelledby="visa-setup-heading" className="panel min-w-0 scroll-mt-4">
+          <h2 id="visa-setup-heading" className="border-b border-line px-4 py-3 text-sm font-bold text-navy">
+            {tx(locale, "만료일 또는 수신자 설정 필요", "Missing expiry dates or recipients")}
+          </h2>
+          <div className="divide-y divide-line">
+            {([
+              [tx(locale, "만료일 없음", "No expiry date"), missingExpiry],
+              [tx(locale, "고객 수신자 없음", "No customer recipient"), missingRecipients],
+            ] as const).map(([label, records]) => {
+              const count = tx(locale, `${records.length}건`, String(records.length));
+              return records.length > 0 ? (
+                <details key={label}>
+                  <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-navy hover:bg-slate-50">
+                    <span className="ms-1">{label} · <span className="tabular-nums">{count}</span></span>
+                  </summary>
+                  <ul className="max-h-64 divide-y divide-line overflow-y-auto border-t border-line">
+                    {records.map(({ id, applicant }) => (
+                      <li key={id}>
+                        <DashboardRow href={`/admin/applicants/${applicant.id}`} name={applicant.fullName} company={applicant.company.publicName} />
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : (
+                <p key={label} className="px-4 py-3 text-sm text-muted">{label} · {count}</p>
+              );
+            })}
+          </div>
+        </section>
         <Section locale={locale} id="email-errors" count={failedCount} shown={failed.length} title={tx(locale, "이메일 실패 및 확인 필요", "Failed or uncertain email")}>
           {failed.map((delivery) => (
             <p key={delivery.id} className="text-sm">
@@ -135,14 +156,14 @@ export default async function AdminHome() {
   );
 }
 
-function DashboardRow({ href, name, company, children }: { href: string; name: string; company: string; children: React.ReactNode }) {
+function DashboardRow({ href, name, company, children }: { href: string; name: string; company: string; children?: React.ReactNode }) {
   return (
     <Link href={href} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5 hover:bg-slate-50 focus-visible:bg-slate-50">
       <span className="grid min-w-0 gap-0.5">
         <span className="break-words text-sm font-semibold text-navy">{name}</span>
         <span className="break-words text-xs text-muted">{company}</span>
       </span>
-      <span className="ml-auto flex flex-wrap items-center justify-end gap-2">{children}</span>
+      {children && <span className="ml-auto flex flex-wrap items-center justify-end gap-2">{children}</span>}
     </Link>
   );
 }
