@@ -145,6 +145,10 @@ body {
   vertical-align: middle;
 }
 
+.case-progress-table td {
+  padding-block: 0.515rem;
+}
+
 .company-table {
   width: 100%;
   min-width: 48rem;

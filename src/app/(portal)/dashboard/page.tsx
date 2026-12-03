@@ -25,14 +25,32 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const stage = one(query.stage);
   const action = one(query.action);
   const sortOptions = [
+    ["expiry-asc", tx(locale, "비자 만료일 빠른순", "Earliest visa expiry")],
+    ["expiry-desc", tx(locale, "비자 만료일 늦은순", "Latest visa expiry")],
     ["updated-desc", tx(locale, "최근 업데이트순", "Recently updated")],
     ["updated-asc", tx(locale, "오래된 업데이트순", "Oldest update")],
     ["name-asc", tx(locale, "이름 오름차순", "Name ascending")],
     ["name-desc", tx(locale, "이름 내림차순", "Name descending")],
-    ["expiry-asc", tx(locale, "비자 만료일 빠른순", "Earliest visa expiry")],
     ["stage-asc", tx(locale, "진행 단계순", "Progress stage")],
+    ["stage-desc", tx(locale, "진행 단계 역순", "Reverse progress stage")],
+    ["number-asc", tx(locale, "순번 오름차순", "Number ascending")],
+    ["number-desc", tx(locale, "순번 내림차순", "Number descending")],
+    ["service-asc", tx(locale, "업무 유형 오름차순", "Service ascending")],
+    ["service-desc", tx(locale, "업무 유형 내림차순", "Service descending")],
+    ["action-asc", tx(locale, "다음 조치 오름차순", "Next action ascending")],
+    ["action-desc", tx(locale, "다음 조치 내림차순", "Next action descending")],
   ] as const;
-  const sort = sortOptions.find(([value]) => value === one(query.sort))?.[0] ?? "updated-desc";
+  const defaultSort = "expiry-asc";
+  const sort = sortOptions.find(([value]) => value === one(query.sort))?.[0] ?? defaultSort;
+  const columns = [
+    ["number", tx(locale, "순번", "No.")],
+    ["name", tx(locale, "신청자", "Applicant")],
+    ["service", tx(locale, "업무 유형", "Service")],
+    ["stage", tx(locale, "진행 단계", "Stage")],
+    ["expiry", tx(locale, "비자 만료", "Visa expiry")],
+    ["action", tx(locale, "다음 조치", "Next action")],
+    ["updated", tx(locale, "업데이트", "Updated")],
+  ] as const;
   const today = kolkataToday(now);
   const records = await getPrisma().application.findMany({
     where: {
@@ -83,13 +101,28 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         return nameOrder || newestFirst;
       case "name-desc":
         return -nameOrder || newestFirst;
-      case "expiry-asc": {
-        const leftExpiry = left.visa?.expiresOn?.getTime() ?? Number.MAX_SAFE_INTEGER;
-        const rightExpiry = right.visa?.expiresOn?.getTime() ?? Number.MAX_SAFE_INTEGER;
-        return leftExpiry - rightExpiry || newestFirst || nameOrder;
+      case "expiry-asc":
+      case "expiry-desc": {
+        const leftExpiry = left.visa?.expiresOn?.getTime();
+        const rightExpiry = right.visa?.expiresOn?.getTime();
+        if (leftExpiry === undefined || rightExpiry === undefined) {
+          return Number(leftExpiry === undefined) - Number(rightExpiry === undefined) || newestFirst || nameOrder;
+        }
+        return (leftExpiry - rightExpiry) * (sort === "expiry-asc" ? 1 : -1) || newestFirst || nameOrder;
       }
       case "stage-asc":
-        return PROGRESS_STAGES.indexOf(left.stage) - PROGRESS_STAGES.indexOf(right.stage) || newestFirst || nameOrder;
+      case "stage-desc":
+        return (PROGRESS_STAGES.indexOf(left.stage) - PROGRESS_STAGES.indexOf(right.stage)) * (sort === "stage-asc" ? 1 : -1) || newestFirst || nameOrder;
+      case "number-asc": return left.sequence - right.sequence;
+      case "number-desc": return right.sequence - left.sequence;
+      case "service-asc":
+      case "service-desc":
+        return serviceLabel(locale, left.serviceType).localeCompare(serviceLabel(locale, right.serviceType), locale) * (sort === "service-asc" ? 1 : -1) || nameOrder;
+      case "action-asc":
+      case "action-desc": {
+        const actionLabel = (item: typeof left) => item.nextAction || (item.nextActionParty ? partyLabel(locale, item.nextActionParty) : item.nextActionDueOn?.toISOString() ?? "");
+        return actionLabel(left).localeCompare(actionLabel(right), locale) * (sort === "action-asc" ? 1 : -1) || nameOrder;
+      }
       default:
         return newestFirst || nameOrder;
     }
@@ -142,7 +175,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </select>
         </label>
         <div className="flex flex-wrap gap-2 sm:justify-end">
-          {(hasFilters || sort !== "updated-desc") && <Link className="btn btn-secondary" href="/dashboard" scroll={false}>{tx(locale, "초기화", "Clear")}</Link>}
+          {(hasFilters || sort !== defaultSort) && <Link className="btn btn-secondary" href="/dashboard" scroll={false}>{tx(locale, "초기화", "Clear")}</Link>}
           <button className="btn" type="submit">{tx(locale, "검색", "Search")}</button>
         </div>
       </Form>
@@ -151,16 +184,21 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <p className="panel p-8 text-center text-muted">{tx(locale, "표시할 신청 건이 없습니다.", "There are no cases to show.")}</p>
       ) : (
         <div className="panel overflow-x-auto" role="region" aria-label={tx(locale, "신청 현황 목록", "Case progress list")} tabIndex={0}>
-          <table className="data-table min-w-[48rem] text-sm [&_td]:px-4 [&_td]:py-3 [&_th]:px-4 [&_th]:py-3">
+          <table className="data-table case-progress-table min-w-[48rem] text-sm [&_td]:px-4 [&_th]:px-4 [&_th]:py-3">
             <thead>
               <tr>
-                <th scope="col">{tx(locale, "순번", "No.")}</th>
-                <th scope="col">{tx(locale, "신청자", "Applicant")}</th>
-                <th scope="col">{tx(locale, "업무 유형", "Service")}</th>
-                <th scope="col">{tx(locale, "진행 단계", "Stage")}</th>
-                <th scope="col">{tx(locale, "비자 만료", "Visa expiry")}</th>
-                <th scope="col">{tx(locale, "다음 조치", "Next action")}</th>
-                <th scope="col">{tx(locale, "업데이트", "Updated")}</th>
+                {columns.map(([key, label]) => {
+                  const asc = sort === `${key}-asc`;
+                  const desc = sort === `${key}-desc`;
+                  const query = new URLSearchParams({ name, serviceType, stage, action, sort: `${key}-${asc || (!desc && key === "updated") ? "desc" : "asc"}` });
+                  return (
+                    <th key={key} scope="col" aria-sort={asc ? "ascending" : desc ? "descending" : undefined}>
+                      <Link className="inline-flex items-center gap-1 whitespace-nowrap hover:underline" href={`/dashboard?${query}`} scroll={false}>
+                        {label} <span aria-hidden="true">{asc ? "↑" : desc ? "↓" : "↕"}</span>
+                      </Link>
+                    </th>
+                  );
+                })}
                 <th scope="col"><span className="sr-only">{tx(locale, "상세 보기", "View details")}</span></th>
               </tr>
             </thead>
